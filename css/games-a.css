@@ -1192,3 +1192,21 @@ body.board-body .bull-fx { font-size: 72px; }
 .rs-p { display: inline-flex; align-items: center; gap: 4px; font-weight: 800; font-size: 16px; padding: 3px 9px 3px 5px; border-radius: 999px; background: rgb(0 0 0 / .28); }
 .rs-p .avatar { font-size: 20px; }
 .rs-p.me { box-shadow: 0 0 0 2px #ffe600; }
+
+/* ---------- Kukavica: online soba (bez TV-a) — balon je na telefonu ---------- */
+.chicken-phone.big-balloon { justify-content: center; gap: 0; padding-top: calc(var(--safe-top, 0px) + 54px);
+  background: color-mix(in srgb, #2a1238, #7a0d22 calc(var(--g, 0) * 85%)); }
+.phone-balloon { position: relative; height: min(34dvh, 300px); width: 100%; display: flex; align-items: flex-end; justify-content: center; margin: 4px 0 6px; pointer-events: none; }
+.phone-balloon .pb-scale { font-size: min(24dvh, 210px); line-height: 1; transform-origin: 50% 100%; transform: scale(calc(.55 + var(--g, 0) * .55)); will-change: transform; }
+.phone-balloon .balloon-art { display: block; }
+.phone-balloon .chick-crack { position: absolute; left: 50%; top: 18%; transform: translateX(-50%); font-size: 26px; }
+.chicken-phone.big-balloon .chicken-now { margin-bottom: 18px; }
+.chicken-phone.big-balloon .chicken-now span { font-size: clamp(64px, calc(min(22 * var(--vw1, 1vw), 12 * var(--dvh1, 1dvh))), 120px); }
+.chicken-phone.big-balloon .round-label { position: absolute; top: calc(var(--safe-top, 0px) + 10px); left: 50%; transform: translateX(-50%); margin: 0; }
+@media (max-height: 700px) { .phone-balloon { height: 28dvh; } .chicken-phone.big-balloon .cash-btn { padding-top: 14px; padding-bottom: 14px; } }
+.pop-flash { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; animation: pop-flash-out .9s ease-out forwards; }
+@keyframes pop-flash-out { 0%, 55% { opacity: 1; } 100% { opacity: 0; } }
+.chicken-phone.banked { cursor: default; }
+.chicken-phone.banked .chicken-now { margin-bottom: 8px; opacity: .8; }
+.chicken-phone.banked .chicken-now span { color: #fff; }
+.ck-banked { margin: 4px 0 2px; color: #3cff9b; }

@@ -348,6 +348,22 @@ function phoneGrow(pc) {
   return growAt(pc.local.elapsed + (performance.now() - pc.local.receivedAt) / (g.speed || 1), g.rate);
 }
 
+const moodOf = (grow) => (grow > 0.7 ? 'panic' : grow > 0.45 ? 'nervous' : '');
+
+// Online soba (bez TV-a): balon je na telefonu — veliki, trese se, krcka (preokret) i sija (zlatni).
+function phoneBalloon(g, grow) {
+  const mood = moodOf(grow);
+  const gold = g.twist === 'gold';
+  const crack = g.crack ? `<div class="chick-crack krc" data-key="cr${g.round}:${g.crack}">${burst(L('KRC!', 'CRACK!'), { cls: 'krc', points: 10 })}</div>` : '';
+  return `
+    <div class="balloon-stage phone-balloon ${gold ? 'gold' : ''}" aria-hidden="true">
+      <div class="pb-scale">
+        <div class="chick-wobble ${mood}" data-mood="${mood}"><div class="chick-skin ${g.crack ? 'chick-jolt' : ''}">${balloonArt({ mood, gold })}${g.crack ? cracksArt(g.crack) : ''}</div></div>
+      </div>
+      ${crack}
+    </div>`;
+}
+
 function startPhoneLoop(pc) {
   if (pc.local.loop) return;
   pc.local.loop = true;
@@ -359,6 +375,15 @@ function startPhoneLoop(pc) {
       return;
     }
     el.textContent = shown(g, phoneValue(pc));
+    // Online soba (bez TV-a): veliki balon na telefonu raste glatko, a sa veličinom raste i panika.
+    const zone = el.closest('.chicken-phone');
+    if (zone?.classList.contains('big-balloon')) {
+      const grow = phoneGrow(pc);
+      zone.style.setProperty('--g', grow.toFixed(3));
+      const wob = zone.querySelector('.chick-wobble');
+      const mood = moodOf(grow);
+      if (wob && wob.dataset.mood !== mood) { wob.dataset.mood = mood; wob.className = `chick-wobble ${mood}`; }
+    }
     requestAnimationFrame(frame);
   };
   requestAnimationFrame(frame);
@@ -392,6 +417,8 @@ export function renderPlayer(pc) {
     }
     // Online soba (bez TV-a): gde je puklo vide i oni koji su izašli (ko je bio unutra, to već piše gore).
     const popLine = pc.state.online && !r.allOut && !inside ? `<p class="muted">💥 ${popText(r)}</p>` : '';
+    // Online soba: i ko je izašao vidi kako balon puca (kratko, pa njegov rezultat).
+    if (pc.state.online && !r.allOut && !inside) big = `<span class="pop-flash">${popBurst({ gold: g.twist === 'gold', n: 10 })}</span>${big}`;
     return `
       <section class="tap-zone result ${inside ? 'boom-me' : ''}">
         <div class="huge ${art ? `chick-end ${art}` : ''}">${big}</div>
@@ -422,6 +449,18 @@ export function renderPlayer(pc) {
   }
 
   if (local.banked != null) {
+    // Online soba (bez TV-a): i posle izlaska gledaš balon kako raste — hoće li puknuti?
+    if (pc.state.online) {
+      startPhoneLoop(pc);
+      return `
+      <section class="tap-zone chicken-phone big-balloon banked" style="--g:${phoneGrow(pc).toFixed(3)}">
+        <div class="round-label">${L(`Runda ${g.round}/${g.rounds}`, `Round ${g.round}/${g.rounds}`)}</div>
+        ${phoneBalloon(g, phoneGrow(pc))}
+        <div class="chicken-now ${g.twist === 'gold' ? 'gold' : ''}"><span id="p-value">${shown(g, phoneValue(pc))}</span><small>${L('poena', 'points')}</small></div>
+        <h2 class="ck-banked">💰 ${L(`Uzeo/la si ${local.banked}`, `You banked ${local.banked}`)}</h2>
+        <p class="muted">${L('Pssst 🤫 ne odaj nikome da si izašao/la! Hoće li puknuti?', 'Shhh 🤫 don’t tell anyone you’re out! Will it pop?')}</p>
+      </section>`;
+    }
     return `
       <section class="tap-zone done ok">
         <div class="huge">💰</div>
@@ -436,10 +475,10 @@ export function renderPlayer(pc) {
 
   startPhoneLoop(pc);
   return `
-    <section class="tap-zone chicken-phone">
+    <section class="tap-zone chicken-phone ${pc.state.online ? 'big-balloon' : ''}" style="--g:${phoneGrow(pc).toFixed(3)}">
       <div class="round-label">${L(`Runda ${g.round}/${g.rounds}`, `Round ${g.round}/${g.rounds}`)}</div>
       ${twistBadge(twistOf(g))}
-      <div class="chick-mini" style="--g:${phoneGrow(pc).toFixed(2)}">${balloonArt({ mood: phoneGrow(pc) > 0.7 ? 'panic' : phoneGrow(pc) > 0.45 ? 'nervous' : '', gold: g.twist === 'gold' })}</div>
+      ${pc.state.online ? phoneBalloon(g, phoneGrow(pc)) : `<div class="chick-mini" style="--g:${phoneGrow(pc).toFixed(2)}">${balloonArt({ mood: moodOf(phoneGrow(pc)), gold: g.twist === 'gold' })}</div>`}
       <div class="chicken-now ${g.twist === 'gold' ? 'gold' : ''}"><span id="p-value">${shown(g, phoneValue(pc))}</span><small>${L('poena', 'points')}</small></div>
       <div class="cash-btn">${L('IZLAZIM!', 'I’M OUT!')} 🏃</div>
       <p class="muted">${L('ili čekaj još malo… 😈', 'or hold on a bit longer… 😈')}</p>
