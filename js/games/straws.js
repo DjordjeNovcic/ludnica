@@ -170,6 +170,26 @@ function reveal(ctx, round) {
 const stick = (pct, cls = '', attrs = '') => `<div class="stick ${cls}" ${attrs}><div class="stick-in"><div class="stick-flame">${flameArt()}</div><div class="stick-smoke"><i></i><i></i><i></i></div><div class="stick-head"></div><div class="stick-body" style="height:${pct}%"></div></div></div>`;
 const nameOf = (players, id) => `${P(players, id)?.avatar ?? ''} ${esc(P(players, id)?.name ?? '')}`;
 const cmText = (cm) => `${L(String(cm).replace('.', ','), String(cm))} cm`;
+// Šibica koju igrač trenutno drži: dužina i kako je na početku izgledala — ispod imena na TV-u i u spisku „posle runde“ na telefonu.
+const stickNote = (g, r, id) => `${cmText(r.cm[r.sticks[id] - 1])} · ${L('videlo se', 'looked')}: ${g.twist === 'blind' ? '🙈' : g.twist === 'exact' ? '🔍' : catName(r.cats?.[id])}`;
+// Naslov otkrivanja: kako su podeljene → zamena po zamena → ko pobeđuje (TV i telefon u online sobi).
+const revealTitle = (g, r) => (r.done
+  ? (g.twist === 'shortest' ? L('🔻 Ko ima najkraću?', '🔻 Who has the shortest?') : g.twist === 'middle' ? L('⚖️ Ko je u sredini?', '⚖️ Who’s in the middle?') : L('🔥 Ko ima najdužu?', '🔥 Who has the longest?'))
+  : r.k ? L(`Zamena ${r.k}/${r.swaps?.length ?? r.k}`, `Swap ${r.k}/${r.swaps?.length ?? r.k}`) : L('Ovako su podeljene…', 'This is how they were dealt…'));
+
+// Spisak „posle runde“ na telefonu čeka da se sve zamene odigraju (tek tada se i dele poeni).
+export const roundReady = (g) => !!g.result?.done;
+// Online soba (bez TV-a): na koga se još čeka — ko je završio vidi to pri dnu telefona (waitStrip u player.js).
+export const waitingFor = (g) => (g.step === 'choose' ? g.ids.filter((id) => !g.decided[id]) : null);
+// Online soba (bez TV-a): kratak opis uz svakog igrača u spisku „posle runde“ (vidi roundTable u player.js).
+// Spisak stoji tokom celog otkrivanja: dužine se menjaju kako zamene idu, a „⇄ sa kim“ (ko je tražio zamenu)
+// stiže tek kad se ta zamena odigra.
+export function roundNote(g, p, players) {
+  const r = g.result;
+  if (r?.sticks?.[p.id] == null || r.cm?.[r.sticks[p.id] - 1] == null) return '';
+  const swap = (r.swaps ?? []).slice(0, r.k ?? 0).find((s) => s?.[0] === p.id);
+  return `${r.joker && r.joker === r.sticks[p.id] ? '🃏 ' : ''}${stickNote(g, r, p.id)}${swap ? ` · ⇄\u00A0${P(players ?? [], swap[1])?.avatar ?? ''}` : ''}`;
+}
 
 export function renderHost(ctx) {
   const g = ctx.state.game;
@@ -192,7 +212,6 @@ export function renderHost(ctx) {
   const log = r.swaps.length
     ? r.swaps.map(([a, b], i) => `<span class="swap-step ${i < r.k ? 'done' : ''} ${i === r.k - 1 && !r.done ? 'now' : ''}">${i + 1}. ${nameOf(players, a)} ⇄ ${nameOf(players, b)}</span>`).join('')
     : `<span>${L('Niko nije menjao 🤝', 'Nobody swapped 🤝')}</span>`;
-  const title = g.twist === 'shortest' ? L('🔻 Ko ima najkraću?', '🔻 Who has the shortest?') : g.twist === 'middle' ? L('⚖️ Ko je u sredini?', '⚖️ Who’s in the middle?') : L('🔥 Ko ima najdužu?', '🔥 Who has the longest?');
   // Zamena: dve šibice se ukrste u luku. Šibica u koloni je NOV element (ključ = poslednja zamena u kojoj
   // je kolona učestvovala), pa doleti sa mesta druge kolone (--dx = razmak u kolonama).
   const lastSwap = (id) => { for (let k = r.k; k > 0; k--) if (r.swaps[k - 1].includes(id)) return k; return 0; };
@@ -204,13 +223,13 @@ export function renderHost(ctx) {
   };
   return `
     <section class="talk-live straws-reveal ${r.done ? 'done' : ''}" data-twist="${g.twist}" data-joker="${r.joker ?? ''}" style="--n:${g.ids.length}">${label}
-      <h2>${r.done ? title : r.k ? L(`Zamena ${r.k}/${r.swaps.length}`, `Swap ${r.k}/${r.swaps.length}`) : L('Ovako su podeljene…', 'This is how they were dealt…')}</h2>
+      <h2>${revealTitle(g, r)}</h2>
       <div class="sticks-row">${g.ids.map((id, i) => `
         <div class="stick-col ${r.done && win(r.sticks[id]) ? 'long' : ''} ${r.done && lose(r.sticks[id]) ? 'short' : ''} ${cur?.includes(id) ? 'swapping' : ''}" style="--i:${i}" data-start="${r.start[id]}" data-len="${r.sticks[id]}">
           ${r.joker === r.sticks[id] ? `<b class="stick-joker" data-key="j${lastSwap(id)}">${jokerArt()}</b>` : ''}
           ${stick(stickPct(r.cm[r.sticks[id] - 1], r.cm), `lit ${lastSwap(id) ? (r.swaps[lastSwap(id) - 1][0] === id ? 'fly-a' : 'fly-b') : ''}`, swapAttrs(id, i))}
           <span>${nameOf(players, id)}</span>
-          <small class="muted">${cmText(r.cm[r.sticks[id] - 1])} · ${L('videlo se', 'looked')}: ${g.twist === 'blind' ? '🙈' : g.twist === 'exact' ? '🔍' : catName(r.cats[id])}</small>
+          <small class="muted">${stickNote(g, r, id)}</small>
           ${r.done ? `<b class="pts ${r.gained[id] > 0 ? 'plus' : 'minus'}">${r.gained[id] > 0 ? '+' : ''}${r.gained[id]}</b>` : ''}
         </div>`).join('')}</div>
       <p class="muted swap-log">${log}</p>
@@ -263,8 +282,14 @@ export function renderPlayer(pc) {
   }
 
   const r = g.result;
-  if (spectator || r.sticks[id] == null) return `<section class="tap-zone intro"><div class="huge">🍿</div><h2>${L('Gledaj tablu!', 'Watch the board!')}</h2>${reactBar(L('Navijaj:', 'Cheer:'))}</section>`;
+  // Online soba (bez TV-a): umesto „gledaj tablu“ telefon sam kaže dokle je otkrivanje stiglo (dužine su u spisku ispod).
+  const { online } = pc.state;
+  if (spectator || r.sticks[id] == null) return `<section class="tap-zone intro"><div class="huge">🍿</div><h2>${online ? revealTitle(g, r) : L('Gledaj tablu!', 'Watch the board!')}</h2>${reactBar(L('Navijaj:', 'Cheer:'))}</section>`;
   if (!r.done) {
+    if (online) {
+      const now = r.k ? r.swaps?.[r.k - 1] : null; // zamena koja se upravo odigrala
+      return `<section class="tap-zone intro"><div class="huge">${r.k ? '⇄' : '🔥'}</div><h2>${revealTitle(g, r)}</h2><p${now ? '' : ' class="muted"'}>${now ? `${nameOf(players, now[0])} ⇄ ${nameOf(players, now[1])}` : r.swaps?.length ? L('Zamene idu jedna po jedna…', 'The swaps go one by one…') : L('Niko nije menjao 🤝', 'Nobody swapped 🤝')}</p></section>`;
+    }
     return `<section class="tap-zone intro"><div class="huge">⇄</div><h2>${L('Gledaj tablu — zamene idu jedna po jedna…', 'Watch the board — the swaps go one by one…')}</h2></section>`;
   }
   const pts = r.gained[id] ?? 0;

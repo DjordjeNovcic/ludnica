@@ -1,13 +1,14 @@
 // Telefon igrača. Prikazuje ono što mu glavni ekran pošalje i šalje nazad dodire.
 import { NET_MODE, PROTO, connect, netFlags } from './net.js';
-import { gamesWord, getLang, L, ordinal, setLang } from './i18n.js';
-import { AVATARS, PID_RE, confetti, esc, joinUrl, morph, qrSvg, store, uid } from './ui.js';
+import { gamesWord, L, ordinal, setLang } from './i18n.js';
+import { AVATARS, PID_RE, confetti, esc, joinUrl, qrSvg, store, uid } from './ui.js';
 import { askReview, isNative } from './native.js';
 import { APP_STORE_URL, appLive, offerApp } from './store.js';
 import { musicMuted, musicVolume, needsTap, onSoundState, play, setMusicDucked, setMusicMuted, startMusic, stopMusic, unlock as unlockSound, wake as wakeSound } from './sound.js';
 import { GAMES, GAME_ORDER, estMinutes, metaOf } from './games/index.js';
 import { burstOf, count321 } from './games/common.js';
-import { renderWheelPlayer } from './wheel.js';
+import { crownArt } from './art.js';
+import { renderWheelOnline, renderWheelPlayer } from './wheel.js';
 import { listenMotion, motion } from './games/motion.js';
 import { prepareCard, shareCard } from './share.js';
 import { createVoice } from './voice.js';
@@ -75,7 +76,6 @@ export function startPlayer(app, code, { creator = false, solo = false } = {}) {
     render,
   };
 
-  let board = null; // poslednja tabla (stiže posebno, samo kad se promeni)
   let lastSfx = null;
   net.on(({ type, payload, from, uid: sender }) => {
     if (type === 'netfail') { netFail = true; render(); return; }
@@ -87,11 +87,8 @@ export function startPlayer(app, code, { creator = false, solo = false } = {}) {
       return;
     }
     if (from !== 'host') return;
-    if (type === 'board') {
-      board = String(payload?.html ?? '');
-      if (state?.online && joined) updateBoard(board);
-      return;
-    }
+    // „Tabla“ (slika TV-a u HTML-u) je za telefone sa starijom verzijom igre — ovaj telefon sve crta sam.
+    if (type === 'board') return;
     if (type === 'sfx') {
       const list = Array.isArray(payload?.list) ? payload.list : [];
       const newest = list.length ? list[list.length - 1].seq : 0;
@@ -141,8 +138,6 @@ export function startPlayer(app, code, { creator = false, solo = false } = {}) {
         for (const k of Object.keys(local)) if (!KEEP_LOCAL.includes(k)) delete local[k];
         local.__nonce = nonce;
       }
-      // Tabla tek kad si u sobi — inače bi prekrila polje za ime (Firebase odmah šalje
-      // trenutno stanje sobe i onome ko tek otvara link).
       if (joined && me) { trackStats(me); maybeReview(me); }
       if (state.online && joined) {
         if (!state.solo) {
@@ -154,8 +149,7 @@ export function startPlayer(app, code, { creator = false, solo = false } = {}) {
           });
           voice.sync(state.voice, talkTime());
         }
-        if (board != null) updateBoard(board);
-        else ensureBoard();
+        keepAwake();
         if (state.phase === 'lobby') startMusic();
         else stopMusic();
       }
@@ -192,7 +186,7 @@ export function startPlayer(app, code, { creator = false, solo = false } = {}) {
         render();
         return;
       }
-      net.send('join', { ...profile, v: PROTO, tok });
+      net.send('join', { ...profile, v: PROTO, tok, nb: 1 }); // nb: ovom telefonu ne treba „tabla“ (vidi host.js)
       if (Date.now() - startedAt > 3000 && !error) {
         error = notFound();
         render();
@@ -275,7 +269,6 @@ export function startPlayer(app, code, { creator = false, solo = false } = {}) {
     if (action === 'copy') copyLink();
     if (action === 'qr') { local.qrBig = !local.qrBig; render(); }
     if (action === 'resume') net.send('resume');
-    if (action === 'board') { boardOpenFor = boardAlways() ? null : (state?.game?.nonce ?? state?.gameId ?? null); render(); }
     if (action === 'share-card') shareCard(state, id).catch(() => {});
     if (action === 'kick-ask') { local.kickAsk = target.dataset.id; render(); }
     if (action === 'kick-no') { local.kickAsk = null; render(); }
@@ -365,13 +358,12 @@ export function startPlayer(app, code, { creator = false, solo = false } = {}) {
       local.endAsk = false;
       const html = GAMES[state.gameId].renderPlayer(pc);
       if (html === null) { // igra traži da ekran ostane kakav jeste (npr. dok se crta)
-        document.body.className = `player in-game ${state.online ? 'online' : ''} ${boardHidden() ? 'board-hidden' : ''} ${hasBar() ? 'has-bar' : ''}`;
-        boardShown(!!state.online && !boardHidden());
+        document.body.className = `player in-game ${state.online ? 'online' : ''}`;
         return undefined;
       }
       // Igre koje se igraju pričanjem (Uljez): u online sobi dugmad za glas ostaju i tokom igre.
       const talk = state.online && GAMES[state.gameId]?.meta?.voice && !(state.gate && !state.gate.open) ? `<div class="game-voice">${voiceBar(true)}</div>` : '';
-      return show(html + partyPos() + recordToast() + readyBar() + phoneCount() + talk + roundTable() + skipButton() + boardToggle(), 'in-game');
+      return show(html + partyPos() + recordToast() + readyBar() + phoneCount() + talk + waitStrip() + roundTable() + skipButton() + reactsLayer(), 'in-game');
     }
     return show(renderFinal(me));
   }
@@ -405,60 +397,95 @@ export function startPlayer(app, code, { creator = false, solo = false } = {}) {
     app.style.setProperty('--ft', `${Math.round(fx.subAt - now)}ms`);
   }
 
-  // Osvežavanje ekrana ne sme da „pojede“ polje u koje neko upravo kuca.
-  // Tabla se ne prikazuje u sobi, ni dok se čitaju pravila (tada su pravila jednom, preko celog telefona).
-  // U igri se tabla gore prikazuje samo kad je stvarno potrebna (otkrivanje rezultata, simboli u Memoriji,
-  // zadaci u Saboteru, dvoboj za one koji gledaju) — sve ostalo je već na telefonu. Dugme 📺 je otvara za tekuću igru.
-  const BOARD_STEPS = /^(reveal|result|pop|boom|splash|winner|show|tasks|standoff|pair|teams|wait-board)$/;
+  // --- online soba (bez TV-a): telefon je jedini ekran -------------------------
+  // Ono što bi na TV-u videli svi — ko je šta uradio u rundi, poredak, postolje, točak, navijanje —
+  // telefon crta sam, iz stanja igre. (Ranije je za to služila „tabla“: slika TV-a na vrhu telefona.)
   const RESULT_STEPS = /^(reveal|result|pop|boom|splash|winner)$/; // objava rezultata runde
-  // Dugme 📺 otvara tablu samo za igru koja traje — sledeća igra opet kreće bez table
-  // (ranije se izbor pamtio zauvek, pa je tabla posle jednog dodira ostajala stalno otvorena).
-  const boardForce = new URLSearchParams(location.search).get('board') === 'open'; // za probe
-  let boardOpenFor = null;
-  const boardAlways = () => boardForce || (boardOpenFor != null && boardOpenFor === (state?.game?.nonce ?? state?.gameId));
-  const boardHidden = () => {
-    if (state?.phase === 'lobby') return true;
-    if (state?.phase !== 'game') return false;
-    if (state.game?.step === 'intro') return true;
-    if (!state.online || boardAlways()) return false;
-    // Igra može sama da kaže kad joj treba tabla (boardSteps) — npr. kad telefon već pokazuje ceo rezultat.
-    const steps = GAMES[state.gameId]?.boardSteps ?? BOARD_STEPS;
-    return !steps.test(String(state.game?.step ?? ''));
-  };
-  // Rezultat runde na telefonu kad je tabla sakrivena: svi igrači, koliko su dobili ove runde i ukupno u igri.
-  // Pojavljuje se u trenutku kad bi se inače otvorila tabla (otkrivanje rezultata).
+
+  // 📊 Posle runde: svi igrači — šta je ko uradio (ako igra to kaže: roundNote), koliko je dobio i koliko ima.
   function roundTable() {
-    if (!state.online || state.phase !== 'game' || !boardHidden() || GAMES[state.gameId]?.ownTable) return '';
-    const step = String(state.game?.step ?? '');
-    const nonce = state.game?.nonce ?? state.gameId;
-    const scores = Object.fromEntries(state.players.map((p) => [p.id, p.score ?? 0]));
-    if (!RESULT_STEPS.test(step)) { local.scoreBase = { nonce, scores }; return ''; }
-    const base = local.scoreBase?.nonce === nonce ? local.scoreBase.scores : {};
+    if (!state.online || state.phase !== 'game') return '';
+    const game = GAMES[state.gameId];
+    const g = state.game ?? {};
+    const isResult = (game.resultSteps ?? RESULT_STEPS).test(String(g.step ?? ''));
+    // Runde igre (neke igre ih zovu drugačije: Rodeo ima „trke“ — heat/heats).
+    const [n, of] = g.rounds ? [g.round, g.rounds] : g.heats ? [g.heat, g.heats] : [null, null];
+    // Od čega se računa „+2 u ovoj rundi“: poeni na početku runde — tj. čim prođe prethodna objava rezultata.
+    const key = `${g.nonce ?? state.gameId}:${n ?? ''}`;
+    if (local.scoreBase?.key !== key || (local.scoreBase.shown && !isResult)) {
+      local.scoreBase = { key, shown: false, scores: Object.fromEntries(state.players.map((p) => [p.id, p.score ?? 0])) };
+    }
+    if (isResult) local.scoreBase.shown = true;
+    // Igra može da kaže da spisak još čeka (roundReady) — npr. dok se zamene slamki odigravaju jedna po jedna.
+    if (!isResult || game.roundTable === false || game.roundReady?.(g) === false) return '';
+    const base = local.scoreBase.scores;
+    // Spisak ima svoj sat (ulazi kad se prvi put nacrta, ne iznova pri svakom osvežavanju stanja).
+    const clockKey = `${key}:${g.step}`;
+    if (local.rtClock?.key !== clockKey) local.rtClock = { key: clockKey, at: performance.now() };
+    // Tajno glasanje („Ko bi pre?“): dobitak po igraču bi odao ko je za koga glasao — igra ga može sakriti.
+    const deltas = game.roundDeltas !== false;
     const rows = state.players.filter((p) => p.connected || p.score).sort((a, b) => (b.score ?? 0) - (a.score ?? 0));
     if (rows.length < 2) return '';
+    const final = of ? n >= of : g.step === 'winner';
+    // Igra može da odloži spisak (roundDelay, ms) dok na ekranu traje njeno otkrivanje — npr. ko je saboter.
+    const late = Math.max(0, Number(game.roundDelay?.(g)) || 0);
     return `
-      <style>body.player.online.in-game #app .tap-zone { padding-bottom: ${Math.min(rows.length * 30 + 60, 330)}px; }</style>
-      <div class="round-table" role="status">
-        <p class="rt-title">📊 ${L('Posle ove runde', 'After this round')}</p>
-        <ol>${rows.map((p, i) => {
-          const d = (p.score ?? 0) - (base[p.id] ?? p.score ?? 0);
-          return `<li class="${p.id === id ? 'me' : ''} ${d > 0 ? 'up' : ''}"><span class="rt-place">${i + 1}.</span><span class="avatar">${p.avatar}</span><span class="name">${esc(p.name)}</span>${d ? `<b class="rt-delta ${d > 0 ? 'plus' : 'minus'}">${d > 0 ? '+' : ''}${d}</b>` : ''}<b class="rt-score">${p.score ?? 0}</b></li>`;
+      <div class="round-table ${rows.length > 6 ? 'many' : ''}" role="status" style="--rt-late:${late}ms; --rtc:${Math.round(local.rtClock.at - performance.now())}ms">
+        <p class="rt-title">📊 ${final ? L('Kraj igre', 'Game over') : n && of ? L(`Posle runde ${n}/${of}`, `After round ${n}/${of}`) : L('Posle ove runde', 'After this round')}</p>
+        <ol class="score-list">${rows.map((p) => {
+          const d = deltas ? (p.score ?? 0) - (base[p.id] ?? p.score ?? 0) : 0;
+          const place = rows.filter((o) => (o.score ?? 0) > (p.score ?? 0)).length + 1; // nerešeno = isto mesto
+          let note = '';
+          try { note = game.roundNote?.(g, p, state.players) ?? ''; } catch { /* stanje iz starije verzije igre: bez opisa */ }
+          return `<li class="${p.id === id ? 'me' : ''} ${d > 0 ? 'up' : ''}"><span class="rt-place">${place}.</span><span class="avatar">${p.avatar}</span><span class="rt-who"><span class="name">${esc(p.name)}</span>${note ? `<small>${note}</small>` : ''}</span>${d ? `<b class="rt-delta ${d > 0 ? 'plus' : 'minus'}">${d > 0 ? '+' : '−'}${Math.abs(d)}</b>` : ''}<b class="rt-score">${p.score ?? 0}</b></li>`;
         }).join('')}</ol>
       </div>`;
   }
 
-  // Dugme za tablu (samo online, u igri, kad nije uvodni ekran).
-  const hasBar = () => !!state?.online && state.phase === 'game' && state.game?.step !== 'intro';
-  const boardToggle = () => (hasBar()
-    ? `<button class="board-toggle ${boardAlways() ? 'on' : ''}" data-action="board" aria-pressed="${boardAlways()}">📺 ${boardAlways() ? L('Sakrij tablu', 'Hide board') : L('Tabla', 'Board')}</button>` : '');
+  // ⏳ Na koga se čeka: ko je svoje završio (ili u ovom koraku nema šta da radi) vidi ko još razmišlja —
+  // na TV-u to pokazuju kvačice uz igrače. Igra kaže ko (waitingFor); dok sam i ja na tom spisku, ništa ne smeta igri.
+  function waitStrip() {
+    if (!state.online || state.phase !== 'game' || (state.gate && !state.gate.open)) return '';
+    let ids = null;
+    try { ids = GAMES[state.gameId].waitingFor?.(state.game ?? {}, state.players); } catch { /* stanje iz starije verzije igre */ }
+    if (!ids?.length || ids.includes(id)) return '';
+    const left = ids.map((pid) => state.players.find((p) => p.id === pid)).filter((p) => p?.connected);
+    if (!left.length) return '';
+    return `<div class="wait-strip" role="status"><b>⏳ ${L('Čekamo', 'Waiting for')}:</b> ${left.slice(0, 4).map((p) => `<span>${p.avatar} ${esc(p.name)}</span>`).join('')}${left.length > 4 ? `<span>+${left.length - 4}</span>` : ''}</div>`;
+  }
 
+  // 📣 Navijanje: emoji koji neko pošalje proleti preko ekrana svima u sobi.
+  const reactSeen = new Map(); // redni broj reakcije → kad ju je ovaj telefon prvi put video
+  let reactsPrimed = false;
+  function reactsLayer() {
+    if (!state.online) return '';
+    const now = performance.now();
+    const list = state.reacts ?? [];
+    // Reakcije od pre ulaska (ili pre osvežavanja stranice) se ne puštaju ponovo.
+    for (const r of list) if (!reactSeen.has(r.seq)) reactSeen.set(r.seq, reactsPrimed ? now : -1e9);
+    reactsPrimed = true;
+    for (const seq of reactSeen.keys()) if (!list.some((r) => r.seq === seq)) reactSeen.delete(seq);
+    const fresh = list.filter((r) => now - reactSeen.get(r.seq) < 2800);
+    if (!fresh.length) return '';
+    return `<div class="reacts" aria-hidden="true">${fresh.map((r) => `<span class="react" style="--x:${r.x}%; animation-delay:${Math.round(reactSeen.get(r.seq) - now)}ms">${esc(r.e)}<small>${esc(state.players.find((p) => p.id === r.by)?.name ?? '')}</small></span>`).join('')}</div>`;
+  }
+
+  // Osvežavanje ekrana ne sme da „pojede“ polje u koje neko upravo kuca.
   function show(html, mode = '') {
-    // has-bar: traka za dugmad 📺 i ⏭ — sadržaj igre počinje ispod nje, da dugmad ne stoje preko teksta.
-    document.body.className = `player ${mode} ${state?.online && joined ? 'online' : ''} ${boardHidden() ? 'board-hidden' : ''} ${joined && mode === 'in-game' && hasBar() ? 'has-bar' : ''}`;
-    boardShown(!!state?.online && joined && !boardHidden());
+    document.body.className = `player ${mode} ${state?.online && joined ? 'online' : ''}`;
     const focused = document.activeElement?.name;
     stampFx(html);
+    const tableWas = app.querySelector('.round-table')?.scrollTop ?? null;
     app.innerHTML = html;
+    // Spisak „posle runde“ stoji pri dnu ekrana — sadržaj igre se centrira u prostoru iznad njega.
+    const table = app.querySelector('.round-table');
+    app.style.setProperty('--rt', table ? `${table.offsetHeight}px` : '0px');
+    // Mali telefon, puno igrača: spisak se lista. Tvoj red je odmah na vidiku, a gde si ti listao/la ostaje.
+    if (table && table.scrollHeight > table.clientHeight + 2) {
+      const mine = table.querySelector('li.me');
+      if (tableWas != null) table.scrollTop = tableWas;
+      else if (mine) table.scrollTop = Math.max(0, mine.offsetTop + mine.offsetHeight + 8 - table.clientHeight);
+    }
     if (focused) {
       const el = app.querySelector(`[name="${focused}"]`);
       if (el) {
@@ -598,8 +625,30 @@ export function startPlayer(app, code, { creator = false, solo = false } = {}) {
       </section>`;
   }
 
+  // Postolje (prva tri) — kao na TV-u, u meri telefona. Nerešeno = isto mesto.
+  function podium(ranked, key, crown = false) {
+    const placeOf = (p) => ranked.filter((o) => (o[key] ?? 0) > (p[key] ?? 0)).length + 1;
+    return `
+      <div class="podium">${[ranked[1], ranked[0], ranked[2]].filter(Boolean).map((p) => `
+        <div class="podium-spot place-${placeOf(p)} ${p.id === id ? 'me' : ''}">
+          <span class="avatar">${placeOf(p) === 1 && crown ? `<i class="crown">${crownArt()}</i>` : ''}${p.avatar}</span>
+          <span class="name">${esc(p.name)}</span>
+          <span class="score">${p[key] ?? 0} p</span>
+          <div class="block">${placeOf(p)}</div>
+        </div>`).join('')}
+      </div>`;
+  }
+  // Spisak sa poenima: mesto, ko, (koliko je upravo dobio) i koliko ima.
+  function scoreList(rows, key, gainOf = () => 0, all = rows) {
+    return `<ol class="score-list">${rows.map((p) => {
+      const gain = gainOf(p);
+      return `<li class="${p.id === id ? 'me' : ''}"><span class="rt-place">${all.filter((o) => (o[key] ?? 0) > (p[key] ?? 0)).length + 1}.</span><span class="avatar">${p.avatar}</span><span class="rt-who"><span class="name">${esc(p.name)}</span></span>${gain ? `<b class="rt-delta plus">+${gain}</b>` : ''}<b class="rt-score">${p[key] ?? 0}</b></li>`;
+    }).join('')}</ol>`;
+  }
+
   function renderFinal(me) {
     const isVip = state.vip === id;
+    const vip = state.players.find((p) => p.id === state.vip);
     const party = state.party ?? { done: true, index: 0, queue: [] };
     const medalFor = (place) => ['🥇', '🥈', '🥉'][place - 1] ?? '🎉';
     // ▶ Još jedna runda: žurka se nastavlja sa još ~10 minuta igara (bodovi ostaju).
@@ -607,8 +656,8 @@ export function startPlayer(app, code, { creator = false, solo = false } = {}) {
 
     if (state.wheel) {
       return `
-        <section class="center-card wheel-phone ${state.wheel.victim === id ? 'victim' : ''}">
-          ${renderWheelPlayer(state.wheel, id, state.players)}
+        <section class="center-card wheel-phone ${state.online ? 'wheel-online' : ''} ${state.wheel.victim === id ? 'victim' : ''}">
+          ${state.online ? renderWheelOnline(state.wheel, id, state.players) : renderWheelPlayer(state.wheel, id, state.players)}
           ${isVip && state.wheel.done ? `${moreBtn(true)}<button class="btn big" data-action="lobby">${L('Nova žurka', 'New party')} 🎉</button>` : ''}
           ${state.online ? voiceBar() : ''}
         </section>`;
@@ -624,6 +673,7 @@ export function startPlayer(app, code, { creator = false, solo = false } = {}) {
           ${totalPlace === 1 ? confetti(26) : ''}
           <div class="huge">${medalFor(totalPlace)}</div>
           <h2>${totalPlace === 1 ? L('Pobedio/la si robote! 🤖💥', 'You beat the robots! 🤖💥') : L(`${totalPlace}. mesto — roboti su ovaj put bolji 🤖`, `${ordinal(totalPlace)} place — the robots win this time 🤖`)}</h2>
+          ${podium(totals, 'total', true)}
           <p>${L(`Ovo je bila samo proba. Sa društvom je duplo luđe: ${GAME_ORDER.length} igara, glas, kazne na točku…`, `That was just a taste. With friends it gets twice as crazy: ${GAME_ORDER.length} games, voice chat, forfeits on the wheel…`)}</p>
           <a class="btn primary big" href="./?new">🎉 ${L('Pozovi društvo', 'Invite your friends')}</a>
           <button class="btn" data-action="more">🤖 ${L('Još jedna runda protiv robota', 'One more round vs. the robots')}</button>
@@ -636,12 +686,19 @@ export function startPlayer(app, code, { creator = false, solo = false } = {}) {
       // Slika za „Podeli rezultat“ se crta odmah, da deljenje krene čim se dodirne dugme.
       setTimeout(() => prepareCard(state, id), 0);
       const tonight = party.id && !state.solo ? tonightMedals(party.id) : [0, 0, 0];
+      // Žurka od jedne igre: postolje po poenima iz te igre (kao na TV-u).
+      const key = party.queue.length === 1 ? 'score' : 'total';
+      const ranked = [...state.players].sort((a, b) => (b[key] ?? 0) - (a[key] ?? 0));
+      const played = Math.max(1, party.played ?? party.index + 1);
       return `
         <section class="center-card final-phone party-end ${totalPlace === 1 ? 'winner' : ''}">
           ${totalPlace === 1 ? confetti(26) : ''}
           <div class="huge">${medalFor(totalPlace)}</div>
           <h2>${L(`${totalPlace}. mesto na žurci!`, `${ordinal(totalPlace)} place in the party!`)}</h2>
-          <p>${L(`Ukupno: <b>${me?.total ?? 0}</b> bodova za žurku`, `Total: <b>${me?.total ?? 0}</b> party points`)}</p>
+          <p>${!state.online ? L(`Ukupno: <b>${me?.total ?? 0}</b> bodova za žurku`, `Total: <b>${me?.total ?? 0}</b> party points`)
+            : key === 'score' ? `${GAMES[state.gameId]?.meta.emoji ?? ''} ${GAMES[state.gameId]?.meta.name ?? ''}: <b>${me?.score ?? 0}</b> ${L('poena', 'points')}`
+              : L(`Ukupno posle ${played} ${played === 1 ? 'igre' : gamesWord(played)}: <b>${me?.total ?? 0}</b> bodova`, `Total after ${played} ${played === 1 ? 'game' : 'games'}: <b>${me?.total ?? 0}</b> points`)}</p>
+          ${state.online ? `${podium(ranked, key, true)}${ranked.length > 3 ? `<div class="standings">${scoreList(ranked.slice(3), key, () => 0, ranked)}</div>` : ''}` : ''}
           ${tonight.some(Boolean) ? `<p class="tonight-medals">${L('Tvoje medalje večeras', 'Your medals tonight')}: ${['🥇', '🥈', '🥉'].map((m, i) => (tonight[i] ? `<b>${m}×${tonight[i]}</b>` : '')).join(' ')}</p>` : ''}
           <button class="btn share-card-btn" data-action="share-card">📸 ${L('Podeli rezultat', 'Share the result')}</button>
           ${offerApp() ? `
@@ -652,7 +709,8 @@ export function startPlayer(app, code, { creator = false, solo = false } = {}) {
             </a>` : ''}
           ${isVip ? `
             <button class="btn primary big" data-action="spin">🎡 ${L('Točak kazne', 'Forfeit wheel')}</button>
-            <div class="end-btns">${moreBtn()}<button class="btn" data-action="lobby">${L('Nova žurka', 'New party')} 🎉</button></div>` : `<p class="muted">${L('Gledaj tablu — sledi Točak kazne? 😈', 'Watch the board — forfeit wheel next? 😈')}</p>`}
+            <div class="end-btns">${moreBtn()}<button class="btn" data-action="lobby">${L('Nova žurka', 'New party')} 🎉</button></div>`
+            : `<p class="muted">${state.online ? L(`👑 ${esc(vip?.name ?? 'Prvi igrač')} odlučuje: Točak kazne? 😈`, `👑 ${esc(vip?.name ?? 'The first player')} decides: forfeit wheel? 😈`) : L('Gledaj tablu — sledi Točak kazne? 😈', 'Watch the board — forfeit wheel next? 😈')}</p>`}
           ${state.online ? voiceBar() : ''}
         </section>`;
     }
@@ -661,13 +719,20 @@ export function startPlayer(app, code, { creator = false, solo = false } = {}) {
     const ranked = [...state.players].sort((a, b) => b.score - a.score);
     const place = ranked.filter((p) => p.score > (me?.score ?? 0)).length + 1;
     const next = GAMES[party.next]?.meta;
+    const game = GAMES[state.gameId]?.meta;
     return `
       <section class="center-card final-phone ${place === 1 ? 'winner' : ''}">
-        <div class="huge">${medalFor(place)}</div>
-        <h2>${L(`${place}. mesto u ovoj igri`, `${ordinal(place)} place in this game`)}</h2>
+        ${state.online ? '' : `<div class="huge">${medalFor(place)}</div>`}
+        <h2>${state.online ? `<span class="medal">${medalFor(place)}</span> ` : ''}${L(`${place}. mesto u ovoj igri`, `${ordinal(place)} place in this game`)}</h2>
         <p>${L(`${me?.score ?? 0} poena u igri → <b class="gain">+${me?.gain ?? 0}</b> za žurku`, `${me?.score ?? 0} points in the game → <b class="gain">+${me?.gain ?? 0}</b> party points`)}</p>
         ${party.skipped ? `<p class="muted small">${L('Igra je preskočena — bez bodova za žurku.', 'The game was skipped — no party points.')}</p>` : party.finale ? `<p class="muted small">🏆 ${L('Finale — duplo bodova!', 'Final — double points!')}</p>` : ''}
-        <p>${L(`Žurka: <b>${me?.total ?? 0}</b> (${totalPlace}. mesto)`, `Party: <b>${me?.total ?? 0}</b> (${ordinal(totalPlace)} place)`)}</p>
+        ${state.online ? `
+          ${party.skipped ? '' : `<div class="game-podium"><p class="st-title">${game?.emoji ?? ''} ${game?.name ?? ''}</p>${podium(ranked, 'score')}</div>`}
+          <div class="standings">
+            <p class="st-title">🎉 ${L('Žurka', 'Party')}${party.of > 1 ? ` <small>${L('posle igre', 'after game')} ${party.pos ?? party.index + 1}/${party.of}</small>` : ''}</p>
+            ${scoreList(totals, 'total', (p) => p.gain ?? 0)}
+          </div>`
+          : `<p>${L(`Žurka: <b>${me?.total ?? 0}</b> (${totalPlace}. mesto)`, `Party: <b>${me?.total ?? 0}</b> (${ordinal(totalPlace)} place)`)}</p>`}
         ${next ? `<p class="next-phone">${party.of > 1 ? `<span class="party-pos">${L('Igra', 'Game')} ${Math.min((party.pos ?? 0) + 1, party.of)}/${party.of}</span> ` : ''}${L('Sledeća', 'Next')}: <b>${next.emoji} ${next.name}</b></p>` : ''}
         ${isVip ? `<button class="btn primary big" data-action="next">${L('Dalje', 'Next')} ▶</button>
           ${!hostNew() ? '' : local.endAsk
@@ -827,7 +892,7 @@ export function startPlayer(app, code, { creator = false, solo = false } = {}) {
       </div>`;
   }
 
-  // --- online: poziv drugih i tabla umesto TV-a -----------------------------
+  // --- online: poziv drugih ---------------------------------------------------
   function renderInvite() {
     const qr = qrSvg(link);
     return `
@@ -883,180 +948,6 @@ export function startPlayer(app, code, { creator = false, solo = false } = {}) {
     render();
   }
 
-  // Tabla: ono što bi bilo na TV-u, na vrhu telefona. Iframe je „mali TV“ (854×480) i raspored je
-  // uvek isti kao na TV-u; telefon iz njega prikaže samo deo u kom je sadržaj („isečak“), uvećan
-  // na širinu telefona. Tako tabla zauzme tačno onoliko mesta koliko joj treba i lepo se čita.
-  const BOARD_W = 854;
-  const BOARD_H = 480;
-  const BOARD_MAX_SCALE = 0.86; // krupnije od ovoga nema smisla (slova bi bila veća nego na telefonu)
-  const FULL_BOX = { top: 0, h: BOARD_H, half: BOARD_W / 2 };
-  let boardBox = FULL_BOX; // deo table koji se vidi (u merama table)
-  let fitWrap = () => {};
-  let boardFrame = null;
-  let boardReady = false;
-  let boardPending = null;
-  let boardVisible = false;
-
-  function ensureBoard() {
-    if (boardFrame) return;
-    const wrap = document.createElement('div');
-    wrap.className = 'board-wrap';
-    boardFrame = document.createElement('iframe');
-    boardFrame.className = 'board';
-    boardFrame.title = L('Tabla igre', 'Game board');
-    boardFrame.setAttribute('aria-hidden', 'true');
-    // Tabla je samo HTML i CSS — bez skripti (allow-same-origin: da je telefon može da menja i da učita CSS).
-    boardFrame.setAttribute('sandbox', 'allow-same-origin');
-    boardFrame.tabIndex = -1;
-    boardFrame.style.width = `${BOARD_W}px`;
-    const links = ['style', 'art', 'games-a', 'games-b1', 'games-b2', 'games-c'].map((f) => `<link rel="stylesheet" href="${new URL(`css/${f}.css`, location.href).href}">`).join('');
-    // Mere „po visini ekrana“ su zakucane na TV od 480 — raspored ne zavisi od toga koliko je okvir visok.
-    boardFrame.srcdoc = `<!doctype html><html lang="${getLang()}" class="${window.CSS?.registerProperty ? 'has-prop' : ''}" style="--vh1:${BOARD_H / 100}px;--dvh1:${BOARD_H / 100}px;--c1h:${BOARD_H / 100}px"><head><meta charset="utf-8">${links}</head><body class="host board-body"><main id="app"></main></body></html>`;
-    boardFrame.addEventListener('load', () => {
-      boardReady = true;
-      if (boardPending != null) updateBoard(boardPending);
-    });
-    wrap.append(boardFrame);
-    document.body.prepend(wrap);
-    const fit = () => {
-      const box = boardBox;
-      const width = Math.min(window.innerWidth, 720);
-      // Tabla ne sme da pojede više od ~45 % ekrana (dole ostaje tvoj deo).
-      const scale = Math.min(width / Math.min(BOARD_W, box.half * 2), BOARD_MAX_SCALE, (window.innerHeight * 0.45) / box.h);
-      const height = Math.round(box.h * scale);
-      boardFrame.style.height = `${Math.max(BOARD_H, Math.ceil(box.top + box.h))}px`;
-      boardFrame.style.transform = `translate(${(width / 2 - (BOARD_W / 2) * scale).toFixed(1)}px, ${(-box.top * scale).toFixed(1)}px) scale(${scale.toFixed(4)})`;
-      // Okvir table ima donju ivicu (5 px) i senku (6 px): ivica ne sme preko sadržaja table, a senka preko telefona.
-      wrap.style.height = `${height + 5}px`;
-      wrap.style.width = `${width}px`;
-      document.documentElement.style.setProperty('--board-h', `${height + 11}px`);
-      const inner = boardFrame.contentDocument?.documentElement;
-      if (inner) { inner.style.setProperty('--crop-top', `${Math.round(box.top)}px`); inner.style.setProperty('--crop-h', `${Math.round(box.h)}px`); }
-    };
-    fitWrap = fit;
-    fit();
-    window.addEventListener('resize', fit);
-    keepAwake();
-  }
-
-  // Tabla je upravo postala vidljiva (ili sakrivena): dok je sakrivena ne može da se meri.
-  function boardShown(visible) {
-    if (visible && !boardVisible) {
-      const root = boardFrame?.contentDocument?.getElementById('app');
-      if (root && boardReady) fitBoard(root, true);
-    }
-    boardVisible = visible;
-  }
-
-  let lastBoard = null;
-  let fitKey = null;
-  let fitLater = null; // još jednom malo kasnije (slova i slike koje se tek učitaju)
-  let fitSoon = null;
-  let fitAt = 0;
-  function updateBoard(html) {
-    ensureBoard();
-    if (!boardReady) { boardPending = html; return; }
-    boardPending = null;
-    const doc = boardFrame.contentDocument;
-    const root = doc?.getElementById('app');
-    if (doc && doc.documentElement.lang !== getLang()) doc.documentElement.lang = getLang();
-    if (root && html != null && html !== lastBoard) {
-      lastBoard = html;
-      morph(root, html);
-      const key = root.querySelector('.stage')?.dataset.key ?? '';
-      const now = performance.now();
-      if (key !== fitKey) {
-        // Nov ekran table (scena): isečak se određuje ispočetka.
-        fitKey = key;
-        fitAt = now;
-        fitBoard(root, true);
-        clearTimeout(fitLater);
-        fitLater = setTimeout(() => fitBoard(root, false), 600);
-      } else if (now - fitAt > 200) {
-        // Isti ekran, nov sadržaj (npr. još jedan red u spisku): proveri odmah da li i dalje sve staje…
-        fitAt = now;
-        fitBoard(root, false);
-      } else if (!fitSoon) {
-        // …ali ne češće od pet puta u sekundi (merenje obilazi celu tablu).
-        fitSoon = setTimeout(() => { fitSoon = null; fitAt = performance.now(); fitBoard(root, false); }, 200);
-      }
-    }
-  }
-
-  // Gde je na tabli sadržaj: tekst, crteži i sve što ima svoju pozadinu ili okvir. Efekti preko celog
-  // ekrana („fixed“), nevidljivo i pozadine se ne računaju. Meri se stanje POSLE animacija: one se na
-  // tren premotaju na kraj, pa vrate — isečak se ne pomera dok elementi uleću, a čestice koje na kraju
-  // nestanu (krhotine, varnice) ga ne šire. (aria-hidden se NE preskače: tako su označeni i crteži igara.)
-  function measureBoard(root) {
-    const doc = root.ownerDocument;
-    const view = doc.defaultView;
-    const seeked = [];
-    try {
-      for (const a of doc.getAnimations?.() ?? []) {
-        const end = a.effect?.getComputedTiming?.().endTime;
-        // Duge animacije su tajmeri (traka koja se prazni) — one ne menjaju raspored i ne diraju se.
-        if (!Number.isFinite(end) || end > 6000 || a.currentTime == null || a.playState === 'finished' || a.playState === 'idle') continue;
-        seeked.push([a, a.currentTime]);
-        a.currentTime = end;
-      }
-    } catch { /* stariji pregledač: meri se trenutno stanje */ }
-    let top = Infinity; let bottom = -Infinity; let left = Infinity; let right = -Infinity;
-    const add = (r) => {
-      if (r.width < 1 || r.height < 1 || r.right <= 0 || r.left >= BOARD_W || r.bottom <= 0) return;
-      top = Math.min(top, Math.max(0, r.top)); bottom = Math.max(bottom, r.bottom);
-      left = Math.min(left, Math.max(0, r.left)); right = Math.max(right, Math.min(BOARD_W, r.right));
-    };
-    const clear = (c) => !c || c === 'transparent' || /,\s*0\)$/.test(c);
-    const paints = (cs) => !clear(cs.backgroundColor) || cs.backgroundImage !== 'none' || cs.boxShadow !== 'none'
-      || ['Top', 'Right', 'Bottom', 'Left'].some((k) => parseFloat(cs[`border${k}Width`]) > 0 && cs[`border${k}Style`] !== 'none' && !clear(cs[`border${k}Color`]));
-    const range = doc.createRange();
-    const walk = (el, hidden) => {
-      for (const node of el.childNodes) {
-        if (node.nodeType === 3) {
-          if (!hidden && node.nodeValue.trim()) { range.selectNodeContents(node); for (const r of range.getClientRects()) add(r); }
-          continue;
-        }
-        if (node.nodeType !== 1) continue;
-        const cs = view.getComputedStyle(node);
-        if (cs.display === 'none' || cs.position === 'fixed' || cs.opacity === '0') continue;
-        const hid = cs.visibility === 'hidden' || cs.visibility === 'collapse';
-        const tag = node.tagName.toLowerCase();
-        if (tag === 'svg' || tag === 'img' || tag === 'canvas') { if (!hid) add(node.getBoundingClientRect()); continue; }
-        if (!hid && paints(cs)) {
-          const r = node.getBoundingClientRect();
-          // Pozadina preko cele table nije sadržaj.
-          if (!(r.width >= BOARD_W * 0.9 && r.height >= BOARD_H * 0.9)) add(r);
-        }
-        walk(node, hid);
-      }
-    };
-    try { walk(root, false); } finally {
-      for (const [a, t] of seeked) { try { a.currentTime = t; } catch { /* animacija je u međuvremenu nestala */ } }
-    }
-    if (top === Infinity) return null;
-    const padX = 16; const padTop = 16; const padBottom = 16;
-    const y0 = Math.max(0, top - padTop);
-    return {
-      top: y0,
-      h: bottom + padBottom - y0,
-      // Levo i desno podjednako oko sredine table: sadržaj je na TV-u centriran, pa i efekti ostaju u sredini.
-      half: Math.min(BOARD_W / 2, Math.max(BOARD_W / 2 - left, right - BOARD_W / 2) + padX),
-    };
-  }
-
-  // Određuje isečak table. „fresh“ = nov ekran (uvek se primeni); inače samo ako sadržaj više ne staje
-  // u isečak ili se baš mnogo smanjio — da tabla ne poskakuje pri svakoj sitnoj promeni.
-  function fitBoard(root, fresh) {
-    if (!boardFrame || document.body.classList.contains('board-hidden')) return;
-    const box = measureBoard(root) ?? FULL_BOX;
-    const cur = boardBox;
-    const grows = box.top < cur.top - 4 || box.top + box.h > cur.top + cur.h + 4 || box.half > cur.half + 4;
-    const shrinks = box.h < cur.h * 0.75 || box.half < cur.half * 0.75;
-    if (!fresh && !grows && !shrinks) return;
-    boardBox = box;
-    fitWrap();
-  }
-
   // Ekran ne sme da se ugasi usred igre (posebno kod onog ko vodi igru).
   let wakeLock = null;
   async function keepAwake() {
@@ -1068,7 +959,7 @@ export function startPlayer(app, code, { creator = false, solo = false } = {}) {
     } catch { /* nije podržano ili odbijeno */ }
   }
   document.addEventListener('visibilitychange', () => {
-    if (boardFrame) keepAwake();
+    if (state?.online && joined) keepAwake();
     // Vratio/la se u igru (npr. posle poziva) — vrati zvuk i glas.
     if (document.visibilityState === 'visible') { wakeSound(); voice?.revive(); }
   });
@@ -1086,6 +977,7 @@ export function startPlayer(app, code, { creator = false, solo = false } = {}) {
 
   // Za automatske probe (samo uz ?emu / ?local).
   if (NET_MODE !== 'firebase') window.__ludnicaVoice = () => (voice ? { ...voice.debug(), musicVolume: musicVolume() } : null);
+  if (NET_MODE !== 'firebase') window.__ludnicaView = () => (state ? { phase: state.phase, players: state.players.length, game: state.gameId, step: state.game?.step ?? '', round: state.game?.round ?? 0, done: !!state.party?.done, wheel: state.wheel ? (state.wheel.done ? 'done' : 'spin') : '' } : null);
 
   // Ako se kartica osvežila usred igre, vrati se automatski.
   if (solo && !profile.name) { soloName = true; profile.name = L('Ti', 'You'); }

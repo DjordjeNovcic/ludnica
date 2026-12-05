@@ -70,8 +70,8 @@ const text = async (page, sel) => (await page.locator(sel).innerText()).replace(
     await c.click('[data-action=end-ask]'); await c.click('.end-ask [data-action=end]');
     for (const p of ps) await p.waitForSelector('.party-end', { timeout: 15000 });
     await c.waitForTimeout(1200); if (out) await c.screenshot({ path: `${out}/5-kraj.png` });
-    const board = await c.frameLocator('iframe.board').locator('#app').innerText();
-    if (!/Ukupno posle 3 igre/.test(board)) errors.push('tabla ne kaže „Ukupno posle 3 igre“: ' + board.replace(/\s+/g, ' ').slice(0, 80));
+    const endText = await c.locator('.party-end').innerText();
+    if (!/Ukupno posle 3 igre/.test(endText)) errors.push('kraj žurke ne kaže „Ukupno posle 3 igre“: ' + endText.replace(/\s+/g, ' ').slice(0, 80));
     if (!(await c.locator('[data-action=more]').count())) errors.push('nema dugmeta „Još jedna runda“');
     if (await ps[1].locator('[data-action=more], [data-action=end-ask]').count()) errors.push('samo vođa sme da produži / završi žurku');
     // ⭐ ocena: posle ~7 s pita se tačno jednom (isti browser = jedan telefon), i ne poslednji na tabeli
@@ -79,7 +79,7 @@ const text = async (page, sel) => (await page.locator(sel).innerText()).replace(
     const asked = await Promise.all(ps.map((p) => p.evaluate(() => window.__ludnicaReview ?? 0)));
     console.log('pitanje za ocenu (po telefonu):', asked.join(' '));
     // Poredak se čita sa postolja (KPM i Kukavica bez dodira dele bodove nasumično): poslednji se ne pita.
-    const spots = await c.frameLocator('iframe.board').locator('.podium-spot').evaluateAll((els) => els.map((e) => [e.querySelector('.name').textContent.trim(), Number(/place-(\d)/.exec(e.className)[1])]));
+    const spots = await c.locator('.party-end .podium-spot').evaluateAll((els) => els.map((e) => [e.querySelector('.name').textContent.trim(), Number(/place-(\d)/.exec(e.className)[1])]));
     const worst = Math.max(...spots.map(([, pl]) => pl));
     const names = ['Đorđe', 'Mika', 'Žika'];
     const lastOnes = names.map((nm) => spots.find(([n]) => n === nm)?.[1] === worst);

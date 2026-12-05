@@ -279,6 +279,16 @@ function visibleText(g, phone) {
   return phone ? L(`Sat vidiš prve ${s} s`, `You see the clock for the first ${s} s`) : L(`Sat se vidi prve ${s} s`, `The clock shows for the first ${s} s`);
 }
 
+// Online soba (bez TV-a): kratak opis uz svakog igrača u spisku „posle runde“ (vidi roundTable u player.js).
+export function roundNote(g, p) {
+  const r = g.result?.find((x) => x.id === p.id);
+  if (!r) return '';
+  if (r.miss) return `💤 ${r.half ? L('stao/la samo jednom', 'stopped only once') : L('nije stao/la', 'didn’t stop')}`;
+  const sec = (ms) => dec((ms / 1000).toFixed(2));
+  const time = g.goals ? `${r.stops?.map(fmt).join(' · ')} (Σ ${sec(r.diff)})` : `${fmt(r.ms)} (${r.err > 0 ? '+' : '−'}${sec(r.diff)})`;
+  return `${r.best ? '🎯 ' : ''}${time}`;
+}
+
 export function renderHost(ctx) {
   const g = ctx.state.game;
 

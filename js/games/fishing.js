@@ -165,6 +165,19 @@ function settle(ctx, round, n) {
 
 const fishName = (f) => L(f.sr, f.en);
 const sec = (ms) => (ms / 1000).toFixed(2).replace('.', L(',', '.'));
+// Kod dva ugriza: redni broj ugriza ispred vremena („2. “) — na TV-u i u spisku „posle runde“ na telefonu.
+const biteNo = (g, c) => (g.bites > 1 ? `${c.bite}. ` : '');
+
+// Online soba (bez TV-a): kratak opis uz svakog igrača u spisku „posle runde“ (vidi roundTable u player.js).
+export function roundNote(g, p) {
+  if (!g.result || !g.ids?.includes(p.id)) return '';
+  if (g.lost?.[p.id]) return L('🪝 trgao/la prerano', '🪝 pulled too early');
+  const mine = (g.result.order ?? []).filter((c) => c.id === p.id);
+  if (!mine.length) return L('💤 nije trgao/la', '💤 didn’t pull');
+  const times = mine.map((c) => `${biteNo(g, c)}${sec(c.rt)}\u00A0s`).join(' · ');
+  // Ko je upecao ribu: i šta je upecao.
+  return g.result.first === p.id && g.fish ? `${esc(g.fish.e)} ${esc(fishName(g.fish))} · ${times}` : times;
+}
 
 export function renderHost(ctx) {
   const g = ctx.state.game;
@@ -178,7 +191,7 @@ export function renderHost(ctx) {
       <section class="talk-live fish-live result ${w ? 'caught' : ''}" data-twist="${g.twist}">${label}
         ${pondArt({ state: w ? 'catch' : 'gone', murky: g.twist === 'murky', fish: g.fish.e, lost: lostHooks(g, players) })}
         <h1>${w ? `${w.avatar} ${esc(w.name)} ${L('je upecao/la:', 'caught:')} ${fishName(g.fish)}!` : L('Riba je pobegla! 🌊', 'The fish got away! 🌊')}</h1>
-        <p class="rules">${g.result.order.map((c) => `${g.bites > 1 ? `${c.bite}. ` : ''}${esc(P(players, c.id)?.name ?? '')} ${sec(c.rt)} s`).join(' · ')}</p>
+        <p class="rules">${g.result.order.map((c) => `${biteNo(g, c)}${esc(P(players, c.id)?.name ?? '')} ${sec(c.rt)} s`).join(' · ')}</p>
         <p class="rules">${Object.entries(g.result.gained).filter(([, v]) => v > 0).map(([id, v]) => `${P(players, id)?.avatar ?? ''} ${esc(P(players, id)?.name ?? '')} <span class="pts plus">+${v}</span>`).join(' · ')}</p>
         ${Object.keys(g.lost).length ? `<p class="muted">${L('Bez mamca', 'Lost their bait')}: ${Object.keys(g.lost).map((id) => `${P(players, id)?.avatar ?? ''} ${esc(P(players, id)?.name ?? '')}`).join(', ')} <span class="pts minus">−1</span></p>` : ''}
       </section>`;

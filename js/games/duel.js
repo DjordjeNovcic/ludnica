@@ -289,6 +289,46 @@ function resolve(ctx, n) {
   ctx.after(4500, () => (g.n < g.total ? nextDuel(ctx) : ctx.finish()));
 }
 
+// Ko je dobio dvoboj (jedna rečenica — za TV i za telefon u online sobi).
+function verdict(g, P) {
+  const r = g.result;
+  const w = P(r?.winner);
+  if (!w) return L('Niko nije pucao 🤷', 'Nobody fired 🤷');
+  return r.reason === 'early' ? L(`${w.avatar} ${esc(w.name)} pobeđuje — protivnik se trgnuo! 💀`, `${w.avatar} ${esc(w.name)} wins — the opponent flinched! 💀`)
+    : L(`${w.avatar} ${esc(w.name)} je brži/a! 🤠`, `${w.avatar} ${esc(w.name)} is quicker on the draw! 🤠`);
+}
+
+// Online soba (bez TV-a): kratak opis uz svakog igrača u spisku „posle runde“ (vidi roundTable u player.js) —
+// revolveraši: vreme / prerano; ostali: na koga su se kladili.
+export function roundNote(g, p, players) {
+  const r = g.result;
+  if (!r) return '';
+  if (duelists(g).includes(p.id)) {
+    const d = g.draws?.[p.id];
+    const what = d?.early ? `💀 ${d.early === 'prerano' ? L('prerano', 'too early') : L(`pao/la na „${esc(d.early)}“`, `fell for “${esc(d.early)}”`)}`
+      : d?.ms != null ? `🔫 ${d.ms} ms` : r.winner === p.id ? `😎 ${L('hladne glave', 'cool head')}` : `🤷 ${L('nije pucao/la', 'didn’t fire')}`;
+    return `${r.winner === p.id ? '🏆 ' : ''}${what}`;
+  }
+  const bet = g.bets?.[p.id];
+  if (!bet) return '';
+  return `💰 → ${players.find((x) => x.id === bet)?.avatar ?? '?'} ${bet === r.winner ? '✅' : '❌'}`;
+}
+
+// Online soba (bez TV-a): ko gleda dvoboj prati ga na svom telefonu — ko je spreman, znak, ko je pucao.
+function watchView(g, P) {
+  const s = g.signal ?? { kind: 'wait' };
+  const status = (pid) => {
+    const d = g.draws?.[pid];
+    if (g.step === 'pair') return g.ready?.[pid] ? `🔫 ${L('spreman', 'ready')}` : `⏳ ${L('sprema se', 'getting ready')}`;
+    return d?.early ? `💀 ${L('ispao/la', 'out')}` : d?.ms != null ? `💨 ${L('pucao/la!', 'fired!')}` : '🤫';
+  };
+  const mid = g.step !== 'standoff' || s.kind === 'wait' ? '<b class="dw-vs">VS</b>' : `<b class="dw-vs dw-sig signal-${s.kind}">${esc(s.word)}</b>`;
+  return `
+    <div class="duel-watch">
+      ${duelists(g).map((pid) => `<div class="dw-f ${g.draws?.[pid]?.early ? 'out' : ''}"><span class="av-wrap"><span class="avatar">${P(pid)?.avatar ?? '❔'}</span><span class="hat">${hatArt()}</span></span><b>${esc(P(pid)?.name ?? '?')}</b><small>${status(pid)}</small></div>`).join(mid)}
+    </div>`;
+}
+
 export function renderHost(ctx) {
   const g = ctx.state.game;
   const P = (id) => ctx.player(id);
@@ -363,10 +403,7 @@ export function renderHost(ctx) {
   if (g.step === 'standoff') footer = `<p class="muted">${L('Tišina… ne mrdaj… 🤫', 'Quiet… don’t move… 🤫')}</p>`;
   if (g.step === 'result') {
     const r = g.result;
-    const w = P(r.winner);
-    const line = !r.winner ? L('Niko nije pucao 🤷', 'Nobody fired 🤷')
-      : r.reason === 'early' ? L(`${w.avatar} ${esc(w.name)} pobeđuje — protivnik se trgnuo! 💀`, `${w.avatar} ${esc(w.name)} wins — the opponent flinched! 💀`)
-        : L(`${w.avatar} ${esc(w.name)} je brži/a! 🤠`, `${w.avatar} ${esc(w.name)} is quicker on the draw! 🤠`);
+    const line = verdict(g, P);
     const bet = r.bettors.length
       ? `${L('Tačne opklade', 'Winning bets')} (+${betPts}): ${r.bettors.map((id) => `${P(id)?.avatar ?? ''} ${esc(P(id)?.name ?? '')}`).join(', ')}`
       : (Object.keys(g.bets).length ? L('Niko nije pogodio opkladu 😅', 'Nobody called it 😅') : '');
@@ -527,6 +564,7 @@ export function renderPlayer(pc) {
       <section class="tap-zone result">
         <div class="huge">${big}</div>
         <h2>${line}</h2>
+        ${pc.state.online && !(me && r.winner === id) ? `<p class="muted">${verdict(g, P)}</p>` : ''}
         ${pts ? `<p class="pts-big">+${pts}</p>` : ''}
       </section>`;
   }
@@ -537,11 +575,21 @@ export function renderPlayer(pc) {
     const open = g.step === 'pair' || g.signal?.kind !== 'go';
     if (myBet || !open) {
       const on = P(myBet);
+      // Online soba (bez TV-a): dvoboj se prati na samom telefonu.
+      if (pc.state.online) {
+        return `
+        <section class="tap-zone intro duel-spectator">
+          <p class="muted">${L(`Dvoboj ${g.n}/${g.total}`, `Duel ${g.n}/${g.total}`)}</p>
+          ${watchView(g, P)}
+          <h2>${on ? L(`Tvoja opklada: ${on.avatar} ${esc(on.name)}`, `Your bet: ${on.avatar} ${esc(on.name)}`) : L('Gledaj dvoboj!', 'Watch the duel!')}</h2>
+          ${reactBar(L('Navijaj:', 'Cheer:'))}
+        </section>`;
+      }
       return `
         <section class="tap-zone intro">
           <div class="huge">${on ? on.avatar : '🍿'}</div>
           <h2>${on ? L(`Tvoja opklada: ${esc(on.name)}`, `Your bet: ${esc(on.name)}`) : L('Gledaj dvoboj!', 'Watch the duel!')}</h2>
-          <p class="muted">${pc.state.online ? L('Gledaj tablu gore ⬆️', 'Watch the board above ⬆️') : L('Gledaj u TV 📺', 'Watch the TV 📺')}</p>
+          <p class="muted">${L('Gledaj u TV 📺', 'Watch the TV 📺')}</p>
           ${reactBar(L('Navijaj:', 'Cheer:'))}
         </section>`;
     }
@@ -568,7 +616,7 @@ export function renderPlayer(pc) {
       <section class="tap-zone done ${local.drew.early ? 'out' : 'ok'}">
         <div class="huge ${local.drew.early ? '' : 'gun-huge fired'}">${local.drew.early ? '💀' : revolverArt({ smoke: true })}</div>
         <h2>${local.drew.early ? L('Prerano!', 'Too early!') : `${local.drew.ms} ms`}</h2>
-        <p>${local.drew.early ? L('Trgao/la si se pre PUC!', 'You flinched before BANG!') : pc.state.online ? L('Pucao/la si! Gledaj tablu gore…', 'You fired! Watch the board above…') : L('Pucao/la si! Gledaj TV…', 'You fired! Watch the TV…')}</p>
+        <p>${local.drew.early ? L('Trgao/la si se pre PUC!', 'You flinched before BANG!') : pc.state.online ? L('Pucao/la si! Ko je bio brži…?', 'You fired! Who was quicker…?') : L('Pucao/la si! Gledaj TV…', 'You fired! Watch the TV…')}</p>
       </section>`;
   }
 

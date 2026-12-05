@@ -19,11 +19,13 @@ export const meta = {
   id: 'statue',
   get name() { return L('Statua', 'Statue'); },
   emoji: '🗿',
-  get rules() {
-    return L('Na telefonu je čaša vode — <b>ne prospi je</b>. Svaki pokret telefona prosipa. TV izdaje zadatke, a ko ispadne, sme da zasmejava ostale. Poslednji koji stoji pobeđuje.',
-      'Your phone holds a glass of water — <b>don’t spill it</b>. Every movement spills some. The TV gives out tasks, and anyone who’s out may try to make the others laugh. Last one standing wins.');
-  },
+  get rules() { return rulesText(); },
 };
+// Pravila. U online sobi (bez TV-a) zadaci stižu na telefon, pa se TV ne pominje.
+function rulesText(online = false) {
+  return L(`Na telefonu je čaša vode — <b>ne prospi je</b>. Svaki pokret telefona prosipa. ${online ? 'Na telefon stižu zadaci' : 'TV izdaje zadatke'}, a ko ispadne, sme da zasmejava ostale. Poslednji koji stoji pobeđuje.`,
+    `Your phone holds a glass of water — <b>don’t spill it</b>. Every movement spills some. ${online ? 'Tasks pop up on your phone' : 'The TV gives out tasks'}, and anyone who’s out may try to make the others laugh. Last one standing wins.`);
+}
 
 // 🌀 Preokreti (prvi je klasika).
 const POOL = [
@@ -360,6 +362,18 @@ function cup(level, big = false) {
   return `<div class="cup glass ${big ? 'big' : ''} ${moodOf(lvl)}" style="--lvl:${Math.round(lvl)}">${glassArt()}</div>`;
 }
 
+// Šta je igrač uradio u rundi: red u rezultatima na TV-u i opis u spisku „posle runde“ na telefonu.
+const whatOf = (r) => (r.survived ? L('🗿 izdržao/la do kraja', '🗿 lasted to the end')
+  : r.why === 'gone' ? L('📵 nestao/la', '📵 vanished') : L('💦 prosuo/la', '💦 spilled'));
+const outNth = (n) => L(`${n}. ispao/la`, `out #${n}`);
+// Online soba (bez TV-a): kratak opis uz svakog igrača u spisku „posle runde“ (vidi roundTable u player.js).
+export function roundNote(g, p) {
+  const r = g.result?.find?.((x) => x.id === p.id);
+  if (!r) return '';
+  const nth = (g.out?.indexOf(p.id) ?? -1) + 1;
+  return `${whatOf(r)}${!r.survived && nth ? ` · ${outNth(nth)}` : ''}`;
+}
+
 export function renderHost(ctx) {
   const g = ctx.state.game;
 
@@ -399,8 +413,7 @@ export function renderHost(ctx) {
   if (g.step === 'result') {
     const rows = g.result.map((r, i) => {
       const p = ctx.player(r.id);
-      const what = r.survived ? L('🗿 izdržao/la do kraja', '🗿 lasted to the end')
-        : r.why === 'gone' ? L('📵 nestao/la', '📵 vanished') : L('💦 prosuo/la', '💦 spilled');
+      const what = whatOf(r);
       return `
         <li class="result-row ${r.survived ? '' : 'is-out'}" style="--i:${i}">
           <span class="place">${i + 1}</span>
@@ -425,7 +438,7 @@ export function renderHost(ctx) {
     return `
       <div class="statue-card ${out ? 'out' : ''}">
         <div class="sc-top">${cup(out ? 0 : g.levels[id] ?? 100)}<span class="avatar">${p?.avatar ?? '❔'}</span></div>
-        ${out ? `<span class="bad">${g.why?.[id] === 'gone' ? '📵' : '💦'} ${L(`${g.out.indexOf(id) + 1}. ispao/la`, `out #${g.out.indexOf(id) + 1}`)}</span>` : ''}
+        ${out ? `<span class="bad">${g.why?.[id] === 'gone' ? '📵' : '💦'} ${outNth(g.out.indexOf(id) + 1)}</span>` : ''}
         <span class="name">${esc(p?.name ?? '?')}</span>
         ${out ? `${crackArt()}<span class="sc-drops">${bits(8, { cls: 'water-bits', arc: 170, from: -90, near: 1.6, far: 3.6 })}</span>` : ''}
       </div>`;
@@ -667,7 +680,7 @@ export function renderPlayer(pc) {
       <section class="tap-zone intro duel-intro">
         <div class="huge">${moaiArt()}</div>
         <h2>${meta.name}</h2>
-        <p>${meta.rules}</p>
+        <p>${rulesText(pc.state.online)}</p>
         ${motion.ok ? `<p class="muted">${L('Senzori rade ✅ Drži telefon ispred sebe — u ruci, ne na stolu!', 'Sensors working ✅ Hold your phone out in front of you — in your hand, not on a table!')}</p>` : noSensorText()}
       </section>`;
   }
@@ -687,7 +700,7 @@ export function renderPlayer(pc) {
     return `
       <section class="tap-zone result">
         <div class="huge ${r ? 'statue-end' : ''}">${r?.survived ? moaiArt({ mood: 'proud' }) : r ? spilledArt() : '🍿'}</div>
-        <h2>${r ? (r.survived ? L('Izdržao/la si!', 'You held still!') : L(`${place}. mesto`, `Place #${place}`)) : L('Gledao/la si', 'You watched')}</h2>
+        <h2>${r ? (r.survived ? L('Izdržao/la si!', 'You held still!') : L(`${place}. mesto u rundi`, `Place #${place} this round`)) : L('Gledao/la si', 'You watched')}</h2>
         ${r ? `<p class="pts-big">+${r.pts}</p>` : ''}
       </section>`;
   }

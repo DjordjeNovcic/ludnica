@@ -43,9 +43,9 @@ const FLAG = `&${process.env.LUDNICA_NET || 'emu'}`;
   console.log('veza se vratila → gost opet vidi igru ✅');
   for (const p of [creator, mika]) await p.click('[data-action=ready]');
   await mika.waitForSelector('.tap-zone .round-label, .tap-word', { timeout: 20000 }).catch(() => errors.push('igra nije krenula posle povratka'));
-  const players = await creator.frameLocator('iframe.board').locator('.player-row .player-chip').count();
-  console.log('igra krenula, igrača na tabli:', players);
-  if (players !== 2) errors.push(`na tabli je ${players} igrača, a treba 2`);
+  const players = (await creator.evaluate(() => window.__ludnicaView?.()))?.players;
+  console.log('igra krenula, igrača u igri:', players);
+  if (players !== 2) errors.push(`u igri je ${players} igrača, a treba 2`);
 
   // Domaćin zatvori stranicu. Osvežavanje i zatvaranje izgledaju isto, pa soba čeka (osvežena stranica
   // je preuzima); gost vidi „Čekamo domaćina…“, a posle ~25 s i dugme za izlazak.

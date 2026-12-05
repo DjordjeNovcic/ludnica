@@ -477,6 +477,23 @@ function taskView(t) {
 
 const twistLine = (g, big = false) => twistBadge(g.twist && g.twist !== 'classic' ? twistOf(g.twist) : null, big);
 
+// Online soba (bez TV-a): na koga se još čeka — ko je završio vidi to pri dnu telefona (waitStrip u player.js).
+export const waitingFor = (g) => (g.step === 'vote' ? g.ids.filter((id) => !g.voted?.[id]) : null);
+// Online soba (bez TV-a): kratak opis uz svakog igrača u spisku „posle runde“ (vidi roundTable u player.js) —
+// uloga (saboter / koliko zadataka je rešio) i za koga je glasao.
+export function roundNote(g, p, players) {
+  const r = g.reveal;
+  if (!r || !g.ids?.includes(p.id)) return '';
+  const vote = g.votes?.[p.id];
+  const who = vote ? `🗳️ → ${vote === 'none' ? '🤷' : players.find((x) => x.id === vote)?.avatar ?? '?'}` : L('nije glasao/la', 'didn\'t vote');
+  const role = r.sabs?.includes(p.id)
+    ? `🕵️ ${L('saboter', 'saboteur')}${r.caught?.[p.id] ? ` · ${L('uhvaćen/a', 'caught')}` : ''}`
+    : `✅ ${r.right?.[p.id] ?? 0}/${r.tasks ?? '?'}`;
+  return `${role} · ${who}`;
+}
+// Spisak „posle runde“ (sa ulogama i poenima) stiže tek kad se saboter otkrije — da ne pokvari iznenađenje.
+export const roundDelay = (g) => unmaskAt(g.ids?.length ?? 0);
+
 export function renderHost(ctx) {
   const g = ctx.state.game;
   const P = (id) => ctx.player(id);
@@ -751,14 +768,29 @@ export function renderPlayer(pc) {
       : `<div class="sab-grid-wrap">${fx === 'shuffle' ? swirlArt() : ''}<div class="color-grid opts-${n} btn-${t.btn}">
           ${local.order.map((oi, k) => optButton(t, t.opts[oi], t.opts[local.order[(k + swap) % n]], fx === 'honey' ? local.honey?.[oi] ?? 0 : null)).join('')}
         </div>${fx === 'honey' ? honeyArt() : ''}</div>`;
+    // Online soba (bez TV-a): sam zadatak, sat, uzbune i ko je pogođen su na telefonu (u sobi sa TV-om to pokazuje TV).
+    const online = pc.state.online;
+    const clock = since(local, 'sab-task', t.seq);
+    const a = g.alert;
+    const news = g.clue
+      ? `<p class="sab-news clue">🔦 ${L('Trag', 'Clue')}: ${P(g.clue)?.avatar ?? ''} <b>${esc(P(g.clue)?.name ?? '?')}</b> ${L('sigurno NIJE saboter', 'is definitely NOT the saboteur')}</p>`
+      : a ? `<p class="sab-news alert" style="--since:${since(local, 'sab-news', a.seq)}">${a.hush ? `💥 ${L('Neko je upravo sabotiran!', 'Someone just got sabotaged!')}` : `${POWERS[a.power].emoji} ${esc(P(a.target)?.name ?? '?')} ${POWERS[a.power].tv}`}</p>`
+        : '<p class="sab-news empty">&nbsp;</p>';
+    const row = `<ul class="sab-row">${g.ids.map((pid) => {
+      const hit = g.effects?.[pid];
+      return `<li class="${g.clue === pid ? 'cleared' : hit ? 'hit' : ''}"><span class="avatar">${P(pid)?.avatar ?? '❔'}</span>${g.clue === pid ? '<i>😇</i>' : hit ? `<i>${POWERS[hit.power].emoji}</i>` : ''}</li>`;
+    }).join('')}</ul>`;
     return `
-      <section class="tap-zone sab-phone tasks fx-${fx ?? 'none'}">
+      <section class="tap-zone sab-phone tasks fx-${fx ?? 'none'} ${online ? 'solo-screen' : ''}">
         ${twistBadge(twist)}
-        <p class="muted">${L('Zadatak', 'Task')} ${t.n}/${t.total} · ${pc.state.online ? L('gledaj tablu gore', 'look at the board above') : L('gledaj TV', 'watch the TV')} ⬆️</p>
+        <p class="muted">${L('Zadatak', 'Task')} ${t.n}/${t.total}${online ? '' : ` · ${L('gledaj TV', 'watch the TV')} ⬆️`}</p>
         <p class="sab-q-phone">${KINDS[t.kind].q}</p>
+        ${online ? `<div class="sab-task sab-stim kind-${t.kind}" style="--since:${clock}">${taskView(t)}</div>
+        <div class="sab-timer" style="animation-duration:${Math.round(t.ms * (pc.state.gate?.speed ?? 1))}ms; animation-delay:${clock}"></div>` : ''}
         ${inner}
         ${fx === 'freeze' ? `<div class="freeze-overlay">${frostArt()}<div class="freeze-msg">${iceCubeArt()}<b>${L('Zamrznut/a si!', 'You\'re frozen!')}</b></div></div>` : ''}
         ${fx === 'fog' ? `<div class="fog-overlay" aria-hidden="true">${cloudArt('c1')}${cloudArt('c2')}${cloudArt('c3')}${cloudArt('c4')}</div>` : ''}
+        ${online ? `${news}${row}` : ''}
         <p class="fx-note ${fx ? 'on' : ''}">${fx ? `${POWERS[fx].emoji} ${L('Neko te sabotira!', 'Someone\'s sabotaging you!')}` : '&nbsp;'}</p>
       </section>
       ${panelOpen(local) ? renderPanel(pc, sab) : ''}`;
@@ -801,9 +833,16 @@ export function renderPlayer(pc) {
   else if (r.sabs.includes(g.votes[id])) { big = '🎯'; line = L('Pogodio/la si sabotera!', 'You caught the saboteur!'); }
   else line = L(`Saboter: ${names}`, `Saboteur: ${names}`);
   const tasks = r.sabs.includes(id) ? '' : `<p class="muted">${L('Zadaci', 'Tasks')}: ${r.right[id] ?? 0}/${r.tasks} ${(r.right[id] ?? 0) >= r.goal ? '✅ +1' : ''}</p>`;
+  // Online soba (bez TV-a): dok „bubanj“ traje, telefon sam pokazuje ko je dobio koliko glasova.
+  const nobody = r.tally?.none ?? 0;
+  const tally = g.ids.map((pid) => ({ pid, n: r.tally?.[pid] ?? 0 })).filter((x) => x.n).sort((x, y) => y.n - x.n);
+  const drum = pc.state.online
+    ? `<h2>${L('Glasovi…', 'The votes…')}</h2>
+       <p class="sab-tally">${tally.map((x) => `<span>${P(x.pid)?.avatar ?? '❔'} <b>${x.n}×</b></span>`).join('')}${nobody ? `<span>🤷 <b>${nobody}×</b></span>` : ''}${tally.length || nobody ? '' : L('Niko nije glasao', 'Nobody voted')}</p>`
+    : `<h2>${L('Gledaj tablu…', 'Watch the board…')}</h2>`;
   return `
     <section class="tap-zone result sab-phone-reveal" style="--late:${unmaskAt(g.ids.length)}ms">
-      <div class="sab-drum"><div class="huge">🥁</div><h2>${L('Gledaj tablu…', 'Watch the board…')}</h2></div>
+      <div class="sab-drum"><div class="huge">🥁</div>${drum}</div>
       <div class="sab-late-phone">
         <div class="huge ${art ? 'sab-role' : ''}">${art || big}</div>
         <h2>${line}</h2>

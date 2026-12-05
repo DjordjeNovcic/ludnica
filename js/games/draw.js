@@ -304,6 +304,22 @@ export function drawingSvg(strokes, cls = '') {
 // pri svakom osvežavanju table menja animation-delay, a browser tada „računa dvaput“ (traka ide duplo brže).
 const tvTimer = (g, key) => (g.until ? `<div class="word-timer" data-key="tt-${key}"><div style="animation-duration:${Math.round(g.total)}ms"></div></div>` : '');
 
+// Online soba (bez TV-a): na koga se još čeka — ko je završio vidi to pri dnu telefona (waitStrip u player.js).
+export const waitingFor = (g) => (g.step === 'draw' ? g.ids.filter((id) => id !== g.drawer && !g.guessed.includes(id)) : null);
+// Online soba (bez TV-a): kratak opis uz svakog igrača u spisku „posle runde“ (vidi roundTable u player.js).
+// Ko je crtao (i koliko ih je pogodilo), ko je pogodio prvi, drugi… a ko nije.
+export function roundNote(g, p) {
+  if (!g.ids?.includes(p.id)) return '';
+  const got = g.guessed ?? [];
+  if (p.id === g.drawer) {
+    const all = g.ids.filter((id) => id !== g.drawer).length;
+    return `🎨 ${L('crtao/la', 'drew')} · ${got.length ? L(`pogodilo: ${got.length}/${all}`, `${got.length}/${all} got it`) : L('niko nije pogodio 😅', 'nobody got it 😅')}`;
+  }
+  const i = got.indexOf(p.id);
+  if (i < 0) return `❌ ${L('nije pogodio/la', 'didn’t get it')}`;
+  return i === 0 ? `🥇 ${L('pogodio/la prvi/a', 'got it first')}` : i === 1 ? `🥈 ${L('pogodio/la drugi/a', 'got it second')}` : `✅ ${L('pogodio/la', 'got it')}`;
+}
+
 export function renderHost(ctx) {
   const g = ctx.state.game;
   const players = ctx.state.players;
@@ -391,7 +407,7 @@ export function renderPlayer(pc) {
         <h2 class="secret-word">${esc(word.toUpperCase())}</h2>
         <div class="canvas-wrap">
           <canvas id="draw-canvas" data-key="${esc(key)}" width="1000" height="1000"></canvas>${tapes()}
-          ${g.twist === 'blind' ? `<div class="blind-note">🙈 ${L('Crtaš naslepo — gledaj TV posle!', 'Drawing blind — check the TV later!')}</div>` : ''}
+          ${g.twist === 'blind' ? `<div class="blind-note">🙈 ${pc.state.online ? L('Crtaš naslepo — videćeš na kraju!', 'Drawing blind — see it at the end!') : L('Crtaš naslepo — gledaj TV posle!', 'Drawing blind — check the TV later!')}</div>` : ''}
         </div>
         <div class="palette">
           ${colors.map((c) => `<button class="swatch ${c === local.color ? 'on' : ''}" data-d="color" data-v="${c}" style="background:${c}" aria-label="${L('boja', 'colour')}"></button>`).join('')}

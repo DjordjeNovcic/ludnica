@@ -158,6 +158,21 @@ function reveal(ctx, round) {
 
 const CHANT = () => [L('Kamen…', 'Rock…'), L('papir…', 'paper…'), L('makaze…', 'scissors…'), L('SAD!', 'SHOOT!')];
 
+// Bilans duela u rundi („2–1“) i 🧠 ako ruka pobeđuje najpopularniju: kartica na TV-u i spisak „posle runde“ na telefonu.
+const recordText = (res, id) => `${res.record[id].wins}–${res.record[id].losses}${res.bonus?.[id] ? ' · 🧠' : ''}`;
+// Ruka kao emotikon (u spisku „posle runde“ nema mesta za crtež).
+const HAND_EMOJI = { rock: '✊', paper: '✋', scissors: '✌️' };
+// Objašnjenje za 🧠 (samo kad postoji najpopularnija ruka). `hands`: crteži (TV) ili emotikoni (telefon, kao u spisku).
+const brainLine = (res, hands = HANDS) => (res.top.length ? `<p class="muted">🧠 ${L(`+1 za ruku koja pobeđuje najpopularniju (${res.top.map((k) => hands[k]).join(' ')})`, `+1 for the hand that beats the most popular (${res.top.map((k) => hands[k]).join(' ')})`)}</p>` : '');
+// Online soba (bez TV-a): na koga se još čeka — ko je završio vidi to pri dnu telefona (waitStrip u player.js).
+export const waitingFor = (g) => (g.step === 'pick' ? g.ids.filter((id) => !g.picked[id]) : null);
+// Online soba (bez TV-a): kratak opis uz svakog igrača u spisku „posle runde“ (vidi roundTable u player.js).
+export function roundNote(g, p) {
+  const h = g.hands?.[p.id];
+  if (!h) return '';
+  return `${HAND_EMOJI[h.hand] ?? ''} ${handName(h.hand) ?? ''}${h.random ? ' 🎲' : ''}${g.result?.record?.[p.id] ? ` · ${recordText(g.result, p.id)}` : ''}`;
+}
+
 export function renderHost(ctx) {
   const g = ctx.state.game;
   const players = ctx.state.players;
@@ -201,10 +216,10 @@ export function renderHost(ctx) {
           <span class="rps-hand">${HANDS[g.hands[id].hand]}</span>
           <span class="avatar">${P(players, id)?.avatar ?? ''}</span>
           <span class="name">${esc(P(players, id)?.name ?? '')}${g.hands[id].random ? ' 🎲' : ''}</span>
-          <small class="muted">${res.record[id].wins}–${res.record[id].losses}${res.bonus[id] ? ' · 🧠' : ''}</small>
+          <small class="muted">${recordText(res, id)}</small>
           <b class="pts ${res.gained[id] ? 'plus' : ''}">+${res.gained[id]}</b>
         </div>`).join('')}</div>
-      ${res.top.length ? `<p class="muted">🧠 ${L(`+1 za ruku koja pobeđuje najpopularniju (${res.top.map((k) => HANDS[k]).join(' ')})`, `+1 for the hand that beats the most popular (${res.top.map((k) => HANDS[k]).join(' ')})`)}</p>` : ''}
+      ${brainLine(res)}
     </section>`;
 }
 
@@ -246,7 +261,8 @@ export function renderPlayer(pc) {
   const verdict = !mine ? '' : pts > 0 ? `<p class="rps-verdict win">🏆 ${L('POBEDA!', 'YOU WIN!')}</p>`
     : rec.wins === rec.losses ? `<p class="rps-verdict draw">🤝 ${L('NEREŠENO', 'DRAW')}</p>`
       : `<p class="rps-verdict lose">😵 ${L('PORAZ', 'YOU LOSE')}</p>`;
-  // Svi igrači: ko je šta bacio i ko je pobedio (i kad tabla nije pred očima).
+  // Svi igrači: ko je šta bacio i ko je pobedio. U online sobi (bez TV-a) to već stoji u spisku
+  // „posle runde“ (roundNote), pa ovde umesto istog spiska ide samo objašnjenje za 🧠.
   const rows = [...g.ids].sort((a, b) => (res.gained[b] - res.gained[a]) || (a === id ? -1 : b === id ? 1 : 0));
   const winners = g.ids.filter((pid) => res.gained[pid] > 0);
   return `
@@ -259,13 +275,13 @@ export function renderPlayer(pc) {
         <b class="pts ${pts > 0 ? 'plus' : ''}">+${pts}</b>
       </div>
       <p class="rps-who">${winners.length ? `👑 ${L(winners.length > 1 ? 'Pobedili' : 'Pobedio/la', winners.length > 1 ? 'Winners' : 'Winner')}: <b>${winners.map((pid) => esc(P(players, pid)?.name ?? '')).join(', ')}</b>` : L('Ovu rundu niko nije pobedio', 'Nobody won this round')}</p>
-      <ul class="rps-list">${rows.map((pid) => `
+      ${pc.state.online ? brainLine(res, HAND_EMOJI) : `<ul class="rps-list">${rows.map((pid) => `
         <li class="${res.gained[pid] > 0 ? 'win' : ''} ${pid === id ? 'me' : ''}">
           <span class="avatar">${P(players, pid)?.avatar ?? ''}</span>
           <span class="name">${esc(P(players, pid)?.name ?? '')}</span>
           <span class="hand">${HANDS[g.hands[pid].hand]}</span>
           <b class="pts ${res.gained[pid] > 0 ? 'plus' : ''}">${res.gained[pid] > 0 ? `👑 +${res.gained[pid]}` : '+0'}</b>
-        </li>`).join('')}</ul>
+        </li>`).join('')}</ul>`}
       ${mine ? '' : reactBar(L('Navijaj:', 'Cheer:'))}
     </section>`;
 }

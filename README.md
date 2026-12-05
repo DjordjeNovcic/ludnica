@@ -3,7 +3,7 @@
 Igre za žurku (ranije „Gužva!“). Igraju se na dva načina:
 
 - **📺 Sa TV-om**: laptop ili TV je **glavni ekran**, a telefoni su **kontroleri**. Uđeš preko QR koda ili šifre sobe i ne instaliraš ništa.
-- **🌍 Online (bez TV-a)**: svako igra sa svog telefona, gde god da je. Na vrhu svakog telefona je umanjena „TV“ tabla, a ispod nje su tvoja dugmad. Telefon onoga ko napravi sobu ujedno vodi igru. U sobi i između igara možete da se čujete preko 🎙️ Glasa.
+- **🌍 Online (bez TV-a)**: svako igra sa svog telefona, gde god da je. Telefon je jedini ekran: ceo pripada tvojoj igri, a posle svake runde na njemu vidiš ko je šta uradio i kako stoji društvo. Telefon onoga ko napravi sobu ujedno vodi igru. U sobi i između igara možete da se čujete preko 🎙️ Glasa.
 
 ## 📲 Instalacija na telefon (PWA)
 
@@ -55,7 +55,7 @@ U folderu `app/` je ista igra upakovana kao aplikacija (Capacitor): prava vibrac
 
 **Pošten znak za reakciju:** u igrama gde se reaguje na znak (Refleks, Dvoboj, Stolice, Pecanje…) znak i zvuk prvo dobija telefon, a TV ga pokazuje ~0,7 s kasnije. Telefon meri vreme od trenutka kad je on prikazao znak, pa sporiji internet ne odlučuje.
 
-**📣 Navijanje:** ko je ispao ili čeka red, na telefonu ima emoji dugmad (👏 😂 😱 🔥 🐔 💩) — emoji sa imenom proleti preko table.
+**📣 Navijanje:** ko je ispao ili čeka red, na telefonu ima emoji dugmad (👏 😂 😱 🔥 🐔 💩) — emoji sa imenom proleti preko TV-a, a u online sobi preko ekrana svakog telefona.
 
 **TV sa kauča:** igre su napravljene za 1280×720, a na većem ekranu (1080p, 4K) ceo ekran igre se srazmerno uveća, da se sve čita sa 3 metra.
 
@@ -175,7 +175,7 @@ U folderu `app/` je ista igra upakovana kao aplikacija (Capacitor): prava vibrac
 - **🕵️‍♂️ Uljez** (3+): svi imaju istu reč, osim uljeza, koji ima sličnu i ne zna da je uljez. 3 runde, u svakoj svako kaže po jednu asocijaciju naglas (ko je izašao, preskače se), pa se glasa. U online sobi glas ostaje uključen tokom ove igre. Poeni: glas za uljeza +2; uljez +1 za svaki glas koji ode na nekog drugog (do +3), +2 ako se izvuče, a uhvaćen uljez koji pogodi reč +2.
   - 🎨 Crteži i animacije: govornik pod reflektorom, listići koji upadaju u glasačku kutiju, lupa koja pređe preko igrača i stane na uljezu (ili zbunjeno padne — „NEMA ULJEZA!“), a tajna reč na telefonu je karta koja se okrene.
   - 🌀 Svaka runda je drugačija: broj rundi, vreme za reč i redosled se menjaju, a parova reči ima triput više. Preokreti: dva uljeza, uljez zna (ima samo trag), dva kruga, tri reči, pantomima, brzopotezno, „na slovo X“ — a ponekad uljeza uopšte nema (otkrije se tek na kraju; glas „🤷 Nema uljeza“ tada +2).
-- **🧠 Memorija**: simboli se pale na tabli jedan po jedan, svaki sa svojim tonom, a ti ponoviš niz. Niz je sve duži, a u poslednjoj rundi su simboli namerno slični. Ceo niz tačno +2, a skoro tačno (najviše 2 simbola van reda — fali, višak ili zamena) +1.
+- **🧠 Memorija**: na par sekundi se pokaže niz simbola, pa ga ponoviš na telefonu. Namerno prosto: simboli su uvek isti (8 poznatih, tastatura se ne menja), niz raste 4 → 5 → 6 → 7 → 7, a u poslednjoj rundi su simboli namerno slični (zamke 😈). Simbol se računa samo na svom mestu: ceo niz tačno +2, bar pola na pravom mestu +1. U online sobi se niz vidi na samom telefonu, u jednom redu. Na kraju runde tvoj niz stoji ispod tačnog, sa ✔/✘ po simbolu. (Teme koje se menjaju, preokreti i bodovanje „skoro tačno“ su izbačeni — igra je vraćena na prvu verziju.)
   - 🎨 Crteži i animacije: simboli su strip-karte koje se okreću u 3D i zasvetle uz talas, tačan niz na kraju „zatalasa“, a odgovori se porede red po red uz pečate ✔/✘.
   - 🌀 Svaka runda je drugačija: druga tema simbola, a niz je kratak na početku (3–4) i raste do najviše 7. Preokreti su samo laki: 🔁 dva puta (niz se prikaže dvaput) i ⚡ munjevito.
 - **🌀 Lavirint** (blic): svi imaju isti lavirint, a kuglica se vozi naginjanjem telefona (na računaru strelicama ili prevlačenjem — svi istom brzinom, najviše jedno polje na 0,12 s). Na TV-u se vide svi kako jure. Prvi do 🏁 dobija +5, pa +3, +2, a ostali koji stignu +1. Poredak se računa po vremenu koje izmeri sam telefon.
@@ -231,7 +231,11 @@ U folderu `app/` je ista igra upakovana kao aplikacija (Capacitor): prava vibrac
 
 ## Online soba (bez TV-a)
 
-- 📺 **Tabla na telefonu:** u igri se tabla gore pojavi sama samo kad treba (otkrivanje rezultata, simboli u Memoriji, zadaci u Saboteru, dvoboj za one koji gledaju), a ostalo vreme ceo ekran pripada tvojoj igri. Dugme **📺 Tabla** je otvara za igru koja traje (sledeća igra opet kreće bez nje). Dugmad 📺 i ⏭ imaju svoju traku ispod table, pa nikad ne stoje preko teksta igre. Tabla zauzima samo onoliko mesta koliko ima sadržaja: telefon iz „malog TV-a“ prikaže deo u kom je sadržaj, uvećan na širinu ekrana (najviše 45 % visine).
+- 📱 **Telefon je jedini ekran:** nema umanjene „TV“ table — sve što bi na TV-u videli svi, telefon crta sam, u svojoj meri:
+  - **📊 Posle runde** iskoči spisak svih igrača: šta je ko uradio (vreme, odgovor, za koga je glasao…), koliko je dobio (+2 / −1) i koliko ima. Tvoj red je označen. Spisak čeka da prođe otkrivanje (ko je saboter, zamene slamki…), a u tajnom glasanju („Ko bi pre?“) ne piše ko je koliko dobio.
+  - **Između igara:** postolje igre i poredak žurke sa bodovima koje je ko upravo dobio. **Na kraju:** postolje sa krunom, a točak kazne se stvarno vrti na svakom telefonu.
+  - **Ko gleda** (ispao, čeka red, nije u dvoboju) vidi ono što mu treba: ko se bori i na koga se kladio, ko je još u igri, zadatke i dojave u Saboteru, timove u Konopcu… Emoji navijanja proleti preko ekrana svima.
+  - Jedino dugme preko igre je **⏭** (preskoči / završi) kod onoga ko vodi sobu.
 - 🎙️ **Glas:** u online sobi su dva dugmeta: **🎙️ Glas** (mikrofon i zvuk drugih zajedno) i **🎵 Muzika**. Čujete se u sobi, dok se čitaju pravila (do „Spreman“) i između igara. Dok igra traje, tišina. Ako veza pukne, telefoni se sami ponovo povežu. Pored glasa se vidi za svakog da li ste povezani (✅ / ⏳ / ❌).
   - **📡 Preko servera:** telefoni na različitim mrežama, a naročito na mobilnim podacima, često ne mogu da se povežu direktno. Ako direktna veza ne proradi za 5 sekundi, glas sam pređe na našu Firebase bazu. Zvuk se seče na komade od 0,4 s, sažima na kvalitet telefonskog razgovora (8 kHz, 4 KB u sekundi) i šalje samo dok neko priča. Kasni oko pola sekunde do sekunde. Dok se čuje neko drugi, tvoj telefon ne šalje, da se zvuk iz zvučnika ne bi vraćao kao eho, pa je malo kao voki-toki. Troši besplatnu količinu Firebase-a (10 GB mesečno), što je desetine sati pričanja.
   - **🛰️ Relej (TURN, Cloudflare):** kad je podešen (`infra/README.md`, Worker na `turn.ludnica.app`), glas preko različitih mreža ide punim kvalitetom; rezervni put preko baze se koristi tek ako ni relej ne uspe za 12 s.
@@ -240,7 +244,8 @@ U folderu `app/` je ista igra upakovana kao aplikacija (Capacitor): prava vibrac
 - Ostali uđu preko linka ili šifre.
 - Telefon onoga ko je napravio sobu vodi igru: dok traje partija, ne sme da ga zaključa niti da izađe iz browsera. Ekran se ne gasi sam (Wake Lock), gde browser to dozvoljava.
 - U Dvoboju telefon u „futroli“ sam pušta zvuk za lažne signale i za PUC!
-- Tehnički: glavni ekran radi nevidljivo na kreatorovom telefonu i uz stanje šalje i HTML svoje table (`board`). Telefoni tu tablu prikazuju u iframe-u koji je „mali TV“ (854×480, raspored isti kao na TV-u) i iz njega isecaju i uvećavaju deo sa sadržajem (`measureBoard` / `fitBoard` u `js/player.js`; bez CSS `zoom`, da Safari i Chrome mere isto).
+- Tehnički: glavni ekran radi nevidljivo na kreatorovom telefonu i šalje samo stanje igre; svaki telefon iz njega crta svoj ekran (`roundTable`, `podium`, `renderWheelOnline` u `js/player.js` / `js/wheel.js`). Šta piše uz igrača u spisku posle runde kaže sama igra (`roundNote(g, p, players)` u `js/games/<igra>.js`; po želji i `roundDelay`, `roundReady`, `resultSteps`, `roundDeltas`). Ko je svoje završio, pri dnu vidi „⏳ Čekamo: …“ — na koga se čeka kaže igra (`waitingFor(g, players)`).
+- Telefoni sa starijom verzijom aplikacije (koja još prikazuje „tablu“ na vrhu ekrana) i dalje rade u istoj sobi: novi telefon pri ulasku javi `nb: 1`, a domaćin HTML table (`board`) šalje samo dok je u sobi neko ko to nije javio.
 
 ## Pokretanje
 
@@ -305,9 +310,9 @@ node tests/duel.cjs http://localhost:4180 [folder-za-slike]    # Dvoboj, svi sen
 node tests/statue.cjs http://localhost:4180 [folder-za-slike]  # Statua, jedan miran, dvojica protresu telefon
 node tests/rope.cjs http://localhost:4180 [folder-za-slike]    # Konopac + Točak kazne (i upis kazne usred osvežavanja)
 node tests/sabotage.cjs http://localhost:4180 [folder-za-slike] # Saboter, provera da TV otkriva pravog sabotera
-node tests/online.cjs http://localhost:4180 [folder-za-slike]   # Online soba bez TV-a: Refleks i Bomba, tabla na telefonima
-node tests/board-fit.cjs http://localhost:4180 [folder-za-slike] [390x844] # Tabla na telefonu: visina po sadržaju, ništa odsečeno, dugmad ne stoje preko teksta
-xvfb-run -a python3 tests/webkit-board.py http://localhost:4180 <folder-za-slike> # Ista proba u WebKit-u (motor Safarija / iPhone-a) — priprema i pokretanje su opisani na vrhu fajla
+node tests/online.cjs http://localhost:4180 [folder-za-slike]   # Online soba bez TV-a: Refleks i Bomba, spisak posle runde i postolje na telefonima
+node tests/phone-only.cjs http://localhost:4180 [folder-za-slike] [390x844] # Telefon bez table: ⏭ ne stoji preko igre, spisak posle runde, navijanje, postolje, točak; „tabla“ samo za stare telefone
+xvfb-run -a python3 tests/webkit-phone.py http://localhost:4180 <folder-za-slike> # Ista proba u WebKit-u (motor Safarija / iPhone-a) — priprema i pokretanje su opisani na vrhu fajla
 node tests/words.cjs http://localhost:4180 [folder-za-slike]   # Najduža reč: najduža moguća, kraća, izmišljena reč
 node tests/social.cjs all http://localhost:4180 [folder-za-slike] # Lažov, Crna ovca, Najbliži, Ko bi pre?, Uljez, Memorija, Nacrtaj!
 node tests/blitz.cjs all http://localhost:4180 [folder-za-slike]  # Lavirint, Zaustavi u okviru, Kamen-papir-makaze, Krtica, Šibice

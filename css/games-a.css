@@ -1063,7 +1063,6 @@ body.host:not(.board-body) .stage[data-game="reflex"] .sig-layer { animation-del
 .stage[data-game="reflex"][data-step="result"] .reflex-result.strike { animation: sig-quake .35s linear calc(250ms + (var(--rows, 1) - 1) * 380ms + 230ms) backwards; }
 /* telefon: zraci uz svaki znak, talas od prsta, naprslo staklo */
 .tap-rays { position: fixed; left: 50%; top: 50%; font-size: 40px; --r0: 3.2em; --r1: 6.5em; }
-body.player.online .tap-rays { top: calc(50% + var(--board-top, 0px) / 2); }
 .tap-rays i { height: .2em; top: -.1em; background: #ffffffcc; animation-duration: .3s; }
 .tap-zone.color-yellow .tap-rays i { background: #3a2d00aa; }
 .player .tap-zone.done > .rfx-shock, .player .tap-zone.done > .rfx-shatter { animation: none; }
@@ -1170,3 +1169,26 @@ body.board-body .bm-toss { animation-name: bm-toss-low; }
 body.board-body .bm-toss.h3 .bm-sq { animation-name: bm-swell-low; }
 @keyframes bm-swell-low { 50% { transform: scale(1.05); } }
 body.board-body .bull-fx { font-size: 72px; }
+
+/* Dvoboj na telefonu u online sobi (bez TV-a): gledaoci prate dvoboj na svom ekranu */
+.duel-watch { display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; margin: 6px 0 10px; }
+.dw-f { flex: 1; min-width: 0; max-width: 150px; display: grid; justify-items: center; gap: 2px; background: #fff; color: #111118; border: 3px solid #111118; border-radius: 16px; box-shadow: 4px 4px 0 #111118; padding: 14px 6px 8px; }
+.dw-f .av-wrap { position: relative; display: inline-block; font-size: 46px; line-height: 1; margin-top: .3em; }
+.dw-f b { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 16px; }
+.dw-f small { font-weight: 800; font-size: 13px; }
+.dw-f.out { background: #ffd9d9; }
+.dw-vs { flex: none; font-size: 22px; font-weight: 900; color: #fff; -webkit-text-stroke: 0; }
+.dw-sig { background: #fff; color: #111118; border: 3px solid #111118; border-radius: 12px; padding: 4px 8px; font-size: 18px; max-width: 34%; overflow: hidden; text-overflow: ellipsis; }
+.dw-sig.signal-go { background: #ff2d2d; color: #fff; }
+
+/* Konopac na telefonu u online sobi: ko je sa mnom, a ko protiv mene. */
+.rope-sides { display: grid; gap: 8px; width: 100%; max-width: 360px; }
+.player .tap-zone.rope-phone.sided { padding-top: calc(58px + var(--safe-top)); }
+.rope-phone.sided .oars { max-height: calc(44 * var(--vh1, 1vh)); }
+.rs-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px 8px; padding: 8px 10px; border-radius: 16px; background: rgb(255 255 255 / .08); }
+.rs-row.red { background: rgb(225 29 72 / .28); }
+.rs-row.blue { background: rgb(37 99 235 / .3); }
+.rs-row > b { flex-basis: 100%; font-size: 14px; letter-spacing: .5px; text-transform: uppercase; opacity: .85; }
+.rs-p { display: inline-flex; align-items: center; gap: 4px; font-weight: 800; font-size: 16px; padding: 3px 9px 3px 5px; border-radius: 999px; background: rgb(0 0 0 / .28); }
+.rs-p .avatar { font-size: 20px; }
+.rs-p.me { box-shadow: 0 0 0 2px #ffe600; }

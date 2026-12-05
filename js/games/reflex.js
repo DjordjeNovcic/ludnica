@@ -324,6 +324,17 @@ function ruleChip(g) {
 }
 const ruleLine = (g) => `<p class="reflex-rule">${L('Tapni na', 'Tap on')}: ${ruleChip(g)}</p>`;
 
+// Šta je igrač uradio u rundi: red u rezultatima na TV-u i opis u spisku „posle runde“ na telefonu.
+const whatOf = (r) => (r.out
+  ? { cls: 'bad', text: `🙈 ${r.out === 'prerano' ? L('prerano', 'too early') : L(`pao/la na „${esc(r.out)}“`, `fell for “${esc(r.out)}”`)}` }
+  : r.miss ? { cls: 'muted', text: `💤 ${r.half ? L('samo jedan tap', 'only one tap') : L('nije tapnuo/la', 'no tap')}` }
+    : { cls: 'ms', text: `${r.parts ? `${r.parts.join(' + ')} = ` : ''}${r.ms} ms` });
+// Online soba (bez TV-a): kratak opis uz svakog igrača u spisku „posle runde“ (vidi roundTable u player.js).
+export function roundNote(g, p) {
+  const r = g.result?.find((x) => x.id === p.id);
+  return r ? whatOf(r).text : '';
+}
+
 export function renderHost(ctx) {
   const { state } = ctx;
   const g = state.game;
@@ -343,10 +354,8 @@ export function renderHost(ctx) {
   if (g.step === 'result') {
     const rows = g.result.map((r, i) => {
       const p = ctx.player(r.id);
-      const what = r.out
-        ? `<span class="bad">🙈 ${r.out === 'prerano' ? L('prerano', 'too early') : L(`pao/la na „${esc(r.out)}“`, `fell for “${esc(r.out)}”`)}</span>`
-        : r.miss ? `<span class="muted">💤 ${r.half ? L('samo jedan tap', 'only one tap') : L('nije tapnuo/la', 'no tap')}</span>`
-          : `<span class="ms">${r.parts ? `${r.parts.join(' + ')} = ` : ''}${r.ms} ms</span>`;
+      const w = whatOf(r);
+      const what = `<span class="${w.cls}">${w.text}</span>`;
       const pts = r.pts > 0 ? `+${r.pts}` : String(r.pts);
       return `
         <li class="result-row ${r.out ? 'is-out' : ''}" style="--i:${i}">

@@ -1,7 +1,7 @@
 // Automatske probe za blic igre: Zaustavi u okviru, Kamen-papir-makaze.
 //   python3 -m http.server 4180 &
 //   node tests/blitz.cjs <igra>[@preokreti] [http://localhost:4180] [folder-za-slike]
-//   igra: stopper | rps | mole | straws | memory | all
+//   igra: stopper | rps | mole | straws | all   (Memorija je u social.cjs — nema više preokrete)
 //   Bez @ igra ide sa ?twist=off (klasika); npr. „rps@fast,double“ nameće preokrete redom po rundama.
 //   „all“ pušta svaku igru klasično i još po jednu-dve runde sa preokretima (RUNS dole).
 const { chromium } = require('playwright');
@@ -261,52 +261,10 @@ const scenarios = {
     }
     return expected;
   },
-
-  // Memorija sa nametnutim preokretima (klasika je u social.cjs): proba skuplja simbole sa table.
-  // Đorđe ukuca tačno, Mika zameni prva dva, Žika sve isto.
-  async memory({ host, bots }) {
-    const expected = { 'Đorđe': 0, Mika: 0, 'Žika': 0 };
-    await host.evaluate(() => {
-      window.__mem = {};
-      const grab = () => {
-        const r = document.querySelector('.round-label')?.textContent.match(/(\d+)\//)?.[1];
-        if (!r) return;
-        const row = document.querySelectorAll('.mem-show .sym');
-        if (row.length) window.__mem[r] = [...row].map((x) => x.textContent.trim());
-      };
-      new MutationObserver(grab).observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true });
-    });
-    const lcs = (a, b) => { const t = Array.from({ length: a.length + 1 }, () => Array(b.length + 1).fill(0)); for (let i = a.length - 1; i >= 0; i--) for (let j = b.length - 1; j >= 0; j--) t[i][j] = a[i] === b[j] ? t[i + 1][j + 1] + 1 : Math.max(t[i + 1][j], t[i][j + 1]); return t[0][0]; };
-    for (let r = 1; r <= 5; r++) {
-      await host.waitForSelector(`.talk-live .round-label:text-matches("Runda ${r}/", "i")`, { timeout: 30000 });
-      await bots[2].page.waitForSelector('.sym-btn', { timeout: 30000 });
-      const twist = await host.locator('.talk-live[data-twist]').first().getAttribute('data-twist');
-      const shown = await host.evaluate((k) => window.__mem[k] ?? [], String(r));
-      const seq = shown;
-      const mika = [seq[1], seq[0], ...seq.slice(2)];
-      const pool = await bots[2].page.locator('.sym-btn').allInnerTexts();
-      const zika = Array(seq.length).fill(pool.find((x) => x !== seq[0]) ?? pool[0]);
-      for (const [i, list] of [[0, seq], [1, mika], [2, zika]]) {
-        const p = bots[i].page;
-        await p.waitForSelector('.sym-btn', { timeout: 30000 });
-        for (const sym of list) await p.locator('.sym-btn', { hasText: sym }).first().click();
-        await p.click('[data-g=send]');
-      }
-      const slack = seq.length <= 4 ? 1 : 2;
-      const pts = (x) => (x.every((v, k) => v === seq[k]) ? 2 : lcs(seq, x) >= seq.length - slack ? 1 : 0);
-      expected['Đorđe'] += 2;
-      expected.Mika += pts(mika);
-      expected['Žika'] += pts(zika);
-      if (SHOTS && r === 3) { await host.waitForTimeout(400); await host.screenshot({ path: `${SHOTS}/b-memory-${twist}.png` }); }
-      await host.waitForSelector('.talk-live .results', { timeout: 20000 });
-      console.log(`  runda ${r}: ${twist} (${shown.length} → ${seq.length})`);
-    }
-    return expected;
-  },
 };
 
 // „all“: svaka igra klasično, pa još po jedan prolaz sa nametnutim preokretima.
-const RUNS = ['stopper', 'stopper@double,shrink,ghost,runaway,mini', 'rps', 'rps@fast,double', 'mole', 'mole@waves,twins', 'straws', 'straws@shortest,peek,joker', 'memory', 'memory@fast'];
+const RUNS = ['stopper', 'stopper@double,shrink,ghost,runaway,mini', 'rps', 'rps@fast,double', 'mole', 'mole@waves,twins', 'straws', 'straws@shortest,peek,joker'];
 
 (async () => {
   const browser = await chromium.launch();

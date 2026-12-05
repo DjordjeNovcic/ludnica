@@ -5,6 +5,13 @@
 .b2-late, .player .tap-zone > .b2-late { animation: b2-late-in .5s cubic-bezier(.2, 1.6, .4, 1) backwards; animation-delay: calc(var(--late, 0ms) + var(--since, 0ms)); }
 @keyframes b2-late-in { from { opacity: 0; transform: scale(.6); } }
 @media (prefers-reduced-motion: reduce) { .b2-late { animation-duration: .01s; } }
+/* Online soba (bez TV-a): dok traje otkrivanje (zvuk „tik-tik-tik“), na telefonu svira bubanj — pa iskoči rezultat. */
+.b2-wait, .player .tap-zone > .b2-wait { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 10px; pointer-events: none;
+  animation: b2-wait-out .25s ease-in forwards; animation-delay: calc(var(--late, 0ms) + var(--since, 0ms) - 250ms); }
+.b2-wait i { font-style: normal; font-size: 76px; line-height: 1; animation: b2-drum .28s ease-in-out infinite alternate; }
+.b2-wait span { font-weight: 800; font-size: 20px; color: var(--muted); }
+@keyframes b2-wait-out { to { opacity: 0; transform: scale(.7); visibility: hidden; } }
+@keyframes b2-drum { from { transform: rotate(-9deg) scale(1); } to { transform: rotate(9deg) scale(1.1); } }
 
 /* ---------- 🤥 Lažov ---------- */
 /* Svi odgovori izgledaju isto (mala slova) — redni broj ide u isti red. */

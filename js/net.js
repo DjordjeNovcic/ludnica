@@ -93,7 +93,7 @@ function localTransport(room, selfId) {
 // Firebase Realtime Database
 //
 // rooms/{KOD}/state                 stanje igre (JSON tekst) — piše samo glavni ekran, svi čitaju
-// rooms/{KOD}/board                 tabla (HTML) za online sobu — piše se samo kad se promeni
+// rooms/{KOD}/board                 tabla (HTML) za online sobu — samo za telefone sa starijom verzijom igre (novi je ne čitaju)
 // rooms/{KOD}/sfx                   zvuci za online sobu (kratka lista) — da zvuk ne šalje celo stanje
 // rooms/{KOD}/toHost/{id}           poruke telefona → glavnom ekranu (glavni ih briše čim pročita)
 // rooms/{KOD}/inbox/{nalog}/{igrač} privatne poruke glavnog ekrana jednom telefonu (čita samo taj nalog)
@@ -252,9 +252,6 @@ function firebaseTransport(room, selfId, { uidOf } = {}) {
       if (now === away) return;
       away = now;
       deliver({ type: now ? 'away' : 'back', from: 'host', payload: {} });
-    }));
-    unsubscribers.push(db.onValue(at('board'), (snap) => {
-      if (snap.exists()) deliver({ type: 'board', from: 'host', payload: { html: snap.val() } });
     }));
     unsubscribers.push(db.onValue(at('sfx'), (snap) => {
       try { if (snap.exists()) deliver({ type: 'sfx', from: 'host', payload: { list: JSON.parse(snap.val()) } }); } catch { /* */ }

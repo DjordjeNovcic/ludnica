@@ -246,6 +246,19 @@ function balloon(ctx, g) {
     </div>`;
 }
 
+// Šta je igrač uradio u rundi: red na vremenskoj liniji (TV) i opis u spisku „posle runde“ (telefon).
+const outText = (v) => `🏃 ${L(`izašao/la na ${v}`, `out at ${v}`)}`;
+const chickName = () => L('Kukavica', 'Chicken');
+const lionName = () => L('Lav', 'Lion');
+const popText = (r) => (r.allOut ? L(`Puklo bi tek na ${r.bust}!`, `Would’ve popped at ${r.bust}!`) : L(`PUKLO na ${r.bust}!`, `POPPED at ${r.bust}!`));
+// Online soba (bez TV-a): kratak opis uz svakog igrača u spisku „posle runde“ (vidi roundTable u player.js).
+export function roundNote(g, p) {
+  const r = g.result;
+  const row = r?.timeline?.find((x) => x.id === p.id);
+  if (row) return `${outText(row.value)}${p.id === r.chicken ? ` · 🐔 ${chickName()}` : ''}${p.id === r.lion ? ` · 🦁 ${lionName()}` : ''}`;
+  return r?.caught?.includes(p.id) ? L('💥 ostao/la unutra', '💥 still inside') : '';
+}
+
 export function renderHost(ctx) {
   const { state } = ctx;
   const g = state.game;
@@ -269,15 +282,15 @@ export function renderHost(ctx) {
     const rows = r.timeline.map((row, k) => {
       const p = ctx.player(row.id);
       const tags = [
-        row.id === r.chicken ? `<span class="tag-pill chick art">${chickArt()} ${L('Kukavica', 'Chicken')}</span>` : '',
-        row.id === r.lion ? `<span class="tag-pill lion art">${lionArt()} ${L('Lav', 'Lion')} +${row.bonus}</span>` : '',
+        row.id === r.chicken ? `<span class="tag-pill chick art">${chickArt()} ${chickName()}</span>` : '',
+        row.id === r.lion ? `<span class="tag-pill lion art">${lionArt()} ${lionName()} +${row.bonus}</span>` : '',
       ].join('');
       return `
         <li class="result-row" style="--i:${n - 1 - k}">
           <span class="place">${row.value}</span>
           <span class="avatar">${p?.avatar ?? '❔'}</span>
           <span class="name">${esc(p?.name ?? '?')} ${tags}</span>
-          <span class="ms">🏃 ${L(`izašao/la na ${row.value}`, `out at ${row.value}`)}</span>
+          <span class="ms">${outText(row.value)}</span>
           <span class="pts plus">+${row.pts}</span>
         </li>`;
     }).join('');
@@ -286,7 +299,7 @@ export function renderHost(ctx) {
       <li class="result-row is-out chick-boom-row" style="--i:0">
         <span class="place">${r.bust}</span>
         <span class="avatar">${r.allOut ? '😱' : '💥'}</span>
-        <span class="name">${r.allOut ? L(`Puklo bi tek na ${r.bust}!`, `Would’ve popped at ${r.bust}!`) : L(`PUKLO na ${r.bust}!`, `POPPED at ${r.bust}!`)}</span>
+        <span class="name">${popText(r)}</span>
         <span class="bad">${caught.length ? `${caught.map((p) => `${p.avatar} ${esc(p.name)}`).join(', ')} ${L('— bili unutra', '— still inside')}` : L('niko nije bio unutra', 'nobody was inside')}</span>
         <span class="pts">${caught.length ? '0' : ''}</span>
       </li>`;
@@ -377,12 +390,14 @@ export function renderPlayer(pc) {
       big = row.id === r.lion ? lionArt() : row.id === r.chicken ? chickArt() : '💰';
       line = L(`Izašao/la na ${row.value}`, `You cashed out at ${row.value}`);
     }
+    // Online soba (bez TV-a): gde je puklo vide i oni koji su izašli (ko je bio unutra, to već piše gore).
+    const popLine = pc.state.online && !r.allOut && !inside ? `<p class="muted">💥 ${popText(r)}</p>` : '';
     return `
       <section class="tap-zone result ${inside ? 'boom-me' : ''}">
         <div class="huge ${art ? `chick-end ${art}` : ''}">${big}</div>
         <h2>${line}</h2>
         ${row || inside ? `<p class="pts-big">+${row?.pts ?? 0}${row?.bonus ? ` <small>(🦁 +${row.bonus})</small>` : ''}</p>` : ''}
-        ${r.allOut ? `<p class="muted">${L(`Moglo je do ${r.bust} 😅`, `Could’ve gone to ${r.bust} 😅`)}</p>` : ''}
+        ${r.allOut ? `<p class="muted">${L(`Moglo je do ${r.bust} 😅`, `Could’ve gone to ${r.bust} 😅`)}</p>` : ''}${popLine}
       </section>`;
   }
 

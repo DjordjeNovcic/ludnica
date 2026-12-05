@@ -141,7 +141,7 @@ export function startHost(app, { speed = 1, online = false, only = false, autore
   // Telefoni ne dobijaju naloge (uid), tajni ključ za povratak (tok) ni pomoćna polja glavnog ekrana.
   // U online sobi preko Firebase-a ide `ru` = nalog igrača: na to mesto drugi telefoni šalju glas preko servera.
   const relayKeys = online && net.kind === 'firebase';
-  const publicPlayer = ({ uid, tok, reactAt, ...p }) => (relayKeys && uid ? { ...p, ru: uid } : p);
+  const publicPlayer = ({ uid, tok, reactAt, nb, ...p }) => (relayKeys && uid ? { ...p, ru: uid } : p);
 
   let lastBoard = null; // poslednja tabla poslata telefonima (šalje se samo kad se promeni)
   let lastStateKey = null;
@@ -174,9 +174,11 @@ export function startHost(app, { speed = 1, online = false, only = false, autore
     if (ifChanged && key === lastStateKey) return;
     lastStateKey = key;
     if (online) {
-      // Online: tabla ide telefonima posebno, i samo kad se promeni. U sobi i dok se čitaju pravila
-      // telefoni tablu ne prikazuju, pa se tada i ne šalje (u sobi je i QR kod od ~12 KB).
-      if (state.phase !== 'lobby' && !(state.phase === 'game' && state.game?.step === 'intro')) {
+      // Online: telefoni sve crtaju sami, iz stanja. „Tabla“ (slika ovog ekrana u HTML-u) se šalje još samo
+      // zbog telefona sa starijom verzijom igre (aplikacija koja nije ažurirana) — oni je prikazuju na vrhu ekrana.
+      // Ide posebno i samo kad se promeni; u sobi i dok se čitaju pravila je ni oni ne prikazuju.
+      const oldPhones = state.players.some((p) => p.connected && !p.bot && !p.nb);
+      if (oldPhones && state.phase !== 'lobby' && !(state.phase === 'game' && state.game?.step === 'intro')) {
         const board = boardHtml();
         if (board !== lastBoard) { lastBoard = board; net.send('board', { html: board }); }
       }
@@ -535,6 +537,7 @@ export function startHost(app, { speed = 1, online = false, only = false, autore
           sound('join');
         }
         if (!player.tok && typeof payload.tok === 'string' && /^[A-Za-z0-9]{8,40}$/.test(payload.tok)) player.tok = payload.tok;
+        player.nb = payload.nb === 1; // nb = telefon sve crta sam (ne treba mu „tabla“, vidi broadcast)
         // Lokalno (probe) tabla ide svima zajedno, pa se posle (ponovnog) ulaska pošalje opet.
         if (net.kind === 'local') lastBoard = null;
         // Usred žurke se ime i lik ne menjaju (povratak posle osvežavanja ne sme da preimenuje igrača).

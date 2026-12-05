@@ -27,7 +27,7 @@ const ORDER = process.argv[4] || 'reflex,rps,memory';
     while (Date.now() < until) {
       if (await p.locator('[data-action=next], .party-end').count()) break;
       if (await p.locator('.tap-zone.signal-go').count()) await p.click('.tap-zone').catch(() => {});
-      if (!shot && out && await p.locator('iframe.board').count() && await p.evaluate(() => !document.body.classList.contains('board-hidden') && !!document.querySelector('.in-game'))) { shot = true; await p.waitForTimeout(700); await p.screenshot({ path: `${out}/${i + 1}-igra.png` }); }
+      if (!shot && out && await p.locator('.round-table').count()) { shot = true; await p.waitForTimeout(700); await p.screenshot({ path: `${out}/${i + 1}-igra.png` }); }
       await p.waitForTimeout(120);
     }
     const scores = await p.evaluate(() => null);
@@ -40,9 +40,9 @@ const ORDER = process.argv[4] || 'reflex,rps,memory';
   if (!/Pozovi društvo/.test(end)) errors.push('kraj nema „Pozovi društvo“');
   if (await p.locator('[data-action=spin], [data-action=share-card]').count()) errors.push('solo kraj ne treba da ima točak / deljenje');
   // Roboti su stvarno igrali: bar jedan ima bodove za žurku.
-  const board = await p.frameLocator('iframe.board').locator('#app').innerText().catch(() => '');
-  console.log('tabla na kraju:', board.replace(/\s+/g, ' ').slice(0, 140));
-  if (!/Robi|Bipa/.test(board)) errors.push('roboti nisu na tabli');
+  console.log('kraj:', end.replace(/\s+/g, ' ').slice(0, 140));
+  if (!/Robi|Bipa/.test(end)) errors.push('roboti nisu na postolju');
+  if (await p.locator('iframe.board, .board-toggle').count()) errors.push('na telefonu je i dalje tabla');
   const stats = JSON.parse(await p.evaluate(() => localStorage.getItem('ludnica:stats')) || '{}');
   if (stats.parties || Object.keys(stats.medals ?? {}).length) errors.push('solo ne sme da upisuje medalje i žurke: ' + JSON.stringify(stats));
   if (await p.evaluate(() => localStorage.getItem('ludnica:name'))) errors.push('ime „Ti“ ne treba da se pamti');

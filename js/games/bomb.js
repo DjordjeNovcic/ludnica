@@ -27,12 +27,13 @@ export const meta = {
 const POOL = [
   { id: 'classic', weight: 2, emoji: '💣', get name() { return L('Klasika', 'Classic'); }, get hint() { return ''; } },
   { id: 'two', min: 5, emoji: '💣💣', get name() { return L('Dve bombe', 'Two bombs'); }, get hint() { return L('Dve bombe odjednom, svaka sa svojim fitiljem — ne možeš držati obe', 'Two bombs at once, each with its own fuse — nobody can hold both'); } },
-  { id: 'ring', emoji: '🔁', get name() { return L('Samo u krug', 'Pass it on'); }, get hint() { return L('Bomba ide samo sledećem u krugu (redosled je na TV-u)', 'The bomb only goes to the next player in the circle (order on the TV)'); } },
+  { id: 'ring', emoji: '🔁', get name() { return L('Samo u krug', 'Pass it on'); }, get hint() { return `${ringHint()} ${L('(redosled je na TV-u)', '(order on the TV)')}`; } },
   { id: 'short', emoji: '🧨', get name() { return L('Kratak fitilj', 'Short fuse'); }, get hint() { return L('Fitilj je baš kratak — zadaci su laki, BRZO!', 'A really short fuse — easy tasks, be QUICK!'); } },
   { id: 'potato', emoji: '🥔', get name() { return L('Vruć krompir', 'Hot potato'); }, get hint() { return L('Bez zadatka — samo je baci što pre!', 'No task — just throw it, fast!'); } },
   { id: 'silent', emoji: '🤫', get name() { return L('Tihi fitilj', 'Silent fuse'); }, get hint() { return L('Nema tiktakanja ni tresenja — ne znaš koliko je ostalo', 'No ticking, no shaking — no idea how long is left'); } },
 ];
 const twistOf = (g) => POOL.find((t) => t.id === g.twist) ?? POOL[0];
+function ringHint() { return L('Bomba ide samo sledećem u krugu', 'The bomb only goes to the next player in the circle'); }
 
 const ROUNDS = 3;
 // Fitilj: svaka runda (klasika) bira nasumičnu „raspodelu“, pa se ni ona ne može naučiti.
@@ -245,6 +246,19 @@ function explode(ctx, k, why = 'fuse') {
   ctx.after(5500, () => (g.round < g.rounds ? nextRound(ctx) : ctx.finish()));
 }
 
+// Ko je najviše puta bacio bombu u rundi: [id, koliko] („Najbrže ruke“).
+const topThrower = (g) => Object.entries(g.passes ?? {}).sort((a, b) => b[1] - a[1])[0] ?? [];
+const thrownText = (n) => L(`${n}× bacio/la`, `${n}× thrown`);
+// Online soba (bez TV-a): kratak opis uz svakog igrača u spisku „posle runde“ (vidi roundTable u player.js).
+export function roundNote(g, p) {
+  const boom = g.booms?.find((b) => b.id === p.id);
+  if (boom) return boom.why === 'overload' ? L('🎈 prenapumpao/la bombu 💥', '🎈 overpumped the bomb 💥') : L('💥 ostao/la sa bombom', '💥 left holding the bomb');
+  if (!g.ids?.includes(p.id)) return '';
+  const n = g.passes?.[p.id] ?? 0;
+  if (!n) return L('😌 nije ni dobio/la bombu', '😌 never got the bomb');
+  return `${topThrower(g)[0] === p.id ? `⚡ ${L('najbrže ruke', 'fastest hands')} · ` : ''}${thrownText(n)}`;
+}
+
 export function renderHost(ctx) {
   const { state } = ctx;
   const g = state.game;
@@ -264,7 +278,7 @@ export function renderHost(ctx) {
 
   if (g.step === 'boom') {
     const victims = g.booms.map((b) => ({ ...b, p: ctx.player(b.id) }));
-    const [topId, topCount] = Object.entries(g.passes).sort((a, b) => b[1] - a[1])[0] ?? [];
+    const [topId, topCount] = topThrower(g);
     const top = ctx.player(topId);
     const ranked = [...state.players].sort((a, b) => b.score - a.score);
     // Žrtve: čađava lica (avatar pocrni i dimi se).
@@ -277,7 +291,7 @@ export function renderHost(ctx) {
         <h1 class="boom-names">${names}</h1>
         ${victims.some((v) => v.why === 'overload') ? `<p class="rules">${L('🎈 Prenapumpao/la je bombu! 😂', '🎈 Overpumped the bomb! 😂')}</p>` : ''}
         <p class="rules">${victims.length > 1 ? L('svako', 'each') : esc(victims[0]?.p?.name ?? '?')} <span class="pts minus">−2</span> · ${L('svi ostali', 'everyone else')} <span class="pts plus">+${victims.length}</span></p>
-        ${top ? `<p class="muted">${L('Najbrže ruke', 'Fastest hands')}: ${top.avatar} ${esc(top.name)} (${L(`${topCount}× bacio/la`, `${topCount}× thrown`)})</p>` : ''}
+        ${top ? `<p class="muted">${L('Najbrže ruke', 'Fastest hands')}: ${top.avatar} ${esc(top.name)} (${thrownText(topCount)})</p>` : ''}
         <div class="scoreboard">
           ${ranked.map((p) => `<span class="score-chip">${p.avatar} ${esc(p.name)} <b>${p.score}</b></span>`).join('')}
         </div>
@@ -413,17 +427,23 @@ export function renderPlayer(pc) {
   if (g.step === 'boom') {
     const me = g.booms.find((b) => b.id === id);
     const gain = g.booms.filter((b) => b.id !== id).length;
+    // Online soba (bez TV-a): kod koga je puklo piše i ovde (na TV-u je to naslov).
+    const victims = pc.state.online && !me ? g.booms.map((b) => find(b.id)).filter(Boolean) : [];
     return `
       <section class="tap-zone result ${me ? 'boom-me' : ''}">
         <div class="huge">${me ? boomArt(L('BUM!', 'BOOM!')) : '😅'}</div>
         <h2>${me ? (me.why === 'overload' ? L('BUM! Prenapumpao/la si! 🎈', 'BOOM! You overpumped it! 🎈') : L('BUM! Kod tebe je puklo.', 'BOOM! It blew up on you.')) : L('Preživeo/la si!', 'You survived!')}</h2>
-        <p class="pts-big">${me ? `${gain ? `+${gain} ` : ''}−2` : `+${gain}`}</p>
+        <p class="pts-big">${me ? `${gain ? `+${gain} ` : ''}−2` : `+${gain}`}</p>${victims.length ? `
+        <p class="muted">💥 ${L('Puklo kod', 'It blew up on')}: ${victims.map((p) => `${p.avatar} <b>${esc(p.name)}</b>`).join(', ')}</p>` : ''}
       </section>`;
   }
 
   // --- traje runda ---
   const bomb = bombOf(g, id);
-  const tw = twistOf(g);
+  // Online soba (bez TV-a), „Samo u krug“: redosled kruga stoji u samom natpisu, ne „na TV-u“.
+  const tw = pc.state.online && g.twist === 'ring' && g.ring?.length
+    ? { ...twistOf(g), hint: `${ringHint()}: ${g.ring.map((pid) => find(pid)?.avatar ?? '❔').join(' → ')}` }
+    : twistOf(g);
   if (!bomb) {
     const live = liveBombs(g);
     const watched = live.map((b) => find(b.holder));

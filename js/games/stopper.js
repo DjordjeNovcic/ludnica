@@ -224,6 +224,14 @@ function track(cfg, t, stops = [], { anim = false, marker = true, key = '', ghos
 
 const roundLabel = (g) => `<div class="round-label">${L(`Runda ${g.round}/${g.rounds}`, `Round ${g.round}/${g.rounds}`)}</div>`;
 
+// Šta je igrač uradio u rundi: red u rezultatima na TV-u i opis u spisku „posle runde“ na telefonu.
+const whatOf = (r, core) => (r.x == null ? L('💤 nije tapnuo/la', '💤 didn’t tap') : r.pts === core ? L('🎯 savršeno!', '🎯 perfect!') : r.pts ? L('u okviru', 'in the box') : L('❌ promašaj', '❌ miss'));
+// Online soba (bez TV-a): kratak opis uz svakog igrača u spisku „posle runde“ (vidi roundTable u player.js).
+export function roundNote(g, p) {
+  if (!g.ids?.includes(p.id)) return '';
+  return whatOf(g.stops?.[p.id] ?? { pts: 0 }, (g.cfg?.pays ?? [2, 1])[0]);
+}
+
 export function renderHost(ctx) {
   const g = ctx.state.game;
   const players = ctx.state.players;
@@ -253,7 +261,7 @@ export function renderHost(ctx) {
         <li class="result-row ${r.pts ? '' : 'is-out'}" style="--i:${i}">
           <span class="place">${i + 1}</span><span class="avatar">${P(players, r.id)?.avatar ?? ''}</span>
           <span class="name">${esc(P(players, r.id)?.name ?? '')}</span>
-          <span class="ms">${r.x == null ? L('💤 nije tapnuo/la', '💤 didn’t tap') : r.pts === core ? L('🎯 savršeno!', '🎯 perfect!') : r.pts ? L('u okviru', 'in the box') : L('❌ promašaj', '❌ miss')}</span>
+          <span class="ms">${whatOf(r, core)}</span>
           <span class="pts ${r.pts ? 'plus' : ''}">+${r.pts}</span>
         </li>`).join('')}</ol>
     </section>`;

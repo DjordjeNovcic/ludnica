@@ -60,7 +60,7 @@ function nextRound(ctx) {
   g._wet = [...wet];
   g.wetCount = wet.size;
   g.turnMs = g.twist === 'quick' ? 4000 : randStep(6000, 10000, 500);
-  Object.assign(g, { step: 'turn', pulls: 0, passed: {}, last: null, splash: null, dir: 1 });
+  Object.assign(g, { step: 'turn', pulls: 0, passed: {}, last: null, splash: null, dir: 1, dry: null, _dry: {} });
   // Rundu počinje sledeći u krugu (svaka runda drugi).
   g.turnIndex = (g.round - 1) % g.order.length;
   return turn(ctx);
@@ -140,6 +140,7 @@ function fire(ctx, id, late) {
     if (p) p.score += pts;
     g.splash = id;
     g.wet = [...g._wet];
+    g.dry = { ...g._dry }; // javno tek na kraju runde: ko je koliko puta okinuo „suvo“ (za spisak „posle runde“)
     g.last = { id, move: 'splash', late, pts };
     g.step = 'splash';
     ctx.sound('boom');
@@ -148,6 +149,7 @@ function fire(ctx, id, late) {
     return undefined;
   }
   g.pulls += 1;
+  g._dry[id] = (g._dry[id] ?? 0) + 1;
   const pts = g.pulls * multOf(g);
   if (p) p.score += pts;
   g.last = { id, move: 'pull', pts, late };
@@ -158,11 +160,12 @@ function fire(ctx, id, late) {
 
 // --- prikaz ----------------------------------------------------------------
 
+const splashWord = () => L('PLJAS!', 'SPLASH!');
 // Crtež: pištolj (burence sa komorama) nišani u igrača `id`.
 const gunOf = (g) => ({ chambers: g.chambers, pulls: g.pulls, wet: g.step === 'splash' ? g.wet : null });
 function scene(g, players, id, state) {
   const p = P(players, id);
-  return squirtScene({ gun: gunOf(g), target: p?.avatar ?? '', name: esc(p?.name ?? ''), state, last: state === 'turn' && ['pull', 'pass'].includes(g.last?.move) ? g.last.move : '', key: state === 'turn' ? g.turnKey : state, click: L('KLIK!', 'CLICK!'), splash: L('PLJAS!', 'SPLASH!') });
+  return squirtScene({ gun: gunOf(g), target: p?.avatar ?? '', name: esc(p?.name ?? ''), state, last: state === 'turn' && ['pull', 'pass'].includes(g.last?.move) ? g.last.move : '', key: state === 'turn' ? g.turnKey : state, click: L('KLIK!', 'CLICK!'), splash: splashWord() });
 }
 const nextPts = (g) => (g.pulls + 1) * multOf(g);
 const wetPts = (g) => SPLASH * multOf(g);
@@ -185,6 +188,21 @@ function lastLine(g, players) {
   return '';
 }
 
+// Gde je bila voda: „voda je bila u komori 3 (od 6)“ — TV, i telefon u online sobi.
+const wetWhere = (g) => L(`voda je bila u komori ${g.pulls + 1} (od ${g.chambers})`, `the water was in chamber ${g.pulls + 1} (of ${g.chambers})`);
+
+// Online soba (bez TV-a): kratak opis uz svakog igrača u spisku „posle runde“ (vidi roundTable u player.js).
+// Koga je pokvasilo, ko je koliko puta okinuo „suvo“ i ko je dodao dalje (👉, kao na TV-u).
+export function roundNote(g, p) {
+  if (!g.order?.includes(p.id)) return '';
+  const dry = g.dry?.[p.id] ?? 0; // starija verzija domaćina ne šalje g.dry — tada samo 💦 i 👉
+  const parts = [];
+  if (g.splash === p.id) parts.push(`💦 ${splashWord()}`);
+  if (dry) parts.push(`🔫 ${L(`${dry}× suvo`, `${dry}× dry`)}`);
+  if (g.passed?.[p.id]) parts.push(`👉 ${L('dodao/la dalje', 'passed')}`);
+  return parts.join(' · ') || (g.dry ? `⏳ ${L('nije stigao/la na red', 'never got a turn')}` : '');
+}
+
 export function renderHost(ctx) {
   const g = ctx.state.game;
   const players = ctx.state.players;
@@ -202,8 +220,8 @@ export function renderHost(ctx) {
     return `
       <section class="talk-live squirt-live splash" data-key="splash-${g.round}" data-twist="${g.twist}">${label}
         ${scene(g, players, g.splash, 'splash')}
-        <h1 class="squirt-verdict">💦 ${L('PLJAS!', 'SPLASH!')} ${w?.avatar ?? ''} ${esc(w?.name ?? '')}</h1>
-        <p class="rules"><span class="pts minus">${g.last?.pts ?? SPLASH}</span> · ${L(`voda je bila u komori ${g.pulls + 1} (od ${g.chambers})`, `the water was in chamber ${g.pulls + 1} (of ${g.chambers})`)}</p>
+        <h1 class="squirt-verdict">💦 ${splashWord()} ${w?.avatar ?? ''} ${esc(w?.name ?? '')}</h1>
+        <p class="rules"><span class="pts minus">${g.last?.pts ?? SPLASH}</span> · ${wetWhere(g)}</p>
         ${row}
       </section>`;
   }
@@ -241,10 +259,14 @@ export function renderPlayer(pc) {
 
   if (g.step === 'splash') {
     const me = g.splash === id;
+    const w = P(players, g.splash);
+    // Online soba (bez TV-a): i ostali vide koga je pokvasilo i u kojoj komori je bila voda.
+    const who = pc.state.online ? `<p class="muted">${me ? cap(wetWhere(g)) : `💦 ${w?.avatar ?? ''} ${esc(w?.name ?? '')} · ${wetWhere(g)}`}</p>` : '';
     return `
       <section class="tap-zone done ${me ? 'out' : 'ok'}">
         ${me ? `<div class="sq-ph">${scene(g, players, id, 'splash')}</div>` : '<div class="huge">😅</div>'}
         <h2>${me ? L('Pokvasio/la si se!', 'You got soaked!') : L('Suv/a si!', 'You stayed dry!')}</h2>
+        ${who}
         ${me ? `<p class="pts-big">${g.last?.pts ?? SPLASH}</p>` : ''}
       </section>`;
   }

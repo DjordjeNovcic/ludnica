@@ -40,7 +40,7 @@ const FLAG = `&${process.env.LUDNICA_NET || 'local'}`;
   await brat.goto(`${BASE}/?room=${code}${FLAG}`);
   await brat.waitForSelector('input[name=name]');
   await brat.waitForTimeout(1500);
-  if (await brat.locator('iframe.board').isVisible().catch(() => false)) errors.push('tabla je vidljiva pre ulaska u sobu');
+  if (await brat.locator('.tap-zone, .round-table, iframe.board').count()) errors.push('igra je vidljiva pre ulaska u sobu');
   try {
     await brat.click('input[name=name]', { timeout: 3000 });
     await brat.keyboard.type('Brat');
@@ -58,9 +58,9 @@ const FLAG = `&${process.env.LUDNICA_NET || 'local'}`;
   if (SHOTS) await brat.screenshot({ path: `${SHOTS}/late-join.png` });
   for (const p of [creator, mika]) await p.click('[data-action=ready]');
   await creator.waitForSelector('.tap-zone .round-label', { timeout: 20000 });
-  const chips = await creator.frameLocator('iframe.board').locator('.player-row .player-chip').count();
-  console.log('igra krenula bez njega, igrača na tabli:', chips);
-  if (chips !== 2) errors.push(`na tabli je ${chips} igrača, a treba 2`);
+  const chips = (await creator.evaluate(() => window.__ludnicaView?.()))?.players;
+  console.log('igra krenula bez njega, igrača u igri:', chips);
+  if (chips !== 2) errors.push(`u igri je ${chips} igrača, a treba 2`);
 
   // Ko je već u igri može da se vrati (osvežena stranica).
   await mika.reload();
