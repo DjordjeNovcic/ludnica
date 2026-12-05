@@ -370,8 +370,8 @@ const scenarios = {
   },
 
   // Ceo niz se par sekundi vidi na tabli pa nestane: proba ga čita sa table dok stoji.
-  // Preokret runde (data-twist) se samo ispisuje — niz koji se kuca je uvek isti kao prikazani.
-  // Đorđe ponovi savršeno, Mika zameni prva dva (+1, skoro tačno), Žika ukuca sve isti simbol.
+  // Niz raste 4, 5, 6, 7, 7; simbol se računa samo na svom mestu (ceo niz +2, bar pola +1).
+  // Đorđe ponovi savršeno, Mika zameni prva dva, Žika ukuca sve isti simbol.
   async memory({ host, bots }) {
     const expected = { 'Đorđe': 0, Mika: 0, 'Žika': 0 };
     await host.evaluate(() => {
@@ -387,14 +387,11 @@ const scenarios = {
       new MutationObserver(grab).observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true });
       grab(); // ako je niz već na tabli
     });
-    const lcs = (a, b) => { const t = Array.from({ length: a.length + 1 }, () => Array(b.length + 1).fill(0)); for (let i = a.length - 1; i >= 0; i--) for (let j = b.length - 1; j >= 0; j--) t[i][j] = a[i] === b[j] ? t[i + 1][j + 1] + 1 : Math.max(t[i + 1][j], t[i][j + 1]); return t[0][0]; };
-    const twists = [];
+    const lengths = [];
     for (let r = 1; r <= 5; r++) {
       await host.waitForSelector(`.talk-live .round-label:text-matches("Runda ${r}/", "i")`, { timeout: 30000 });
       if (SHOTS && r === 2) { await host.waitForSelector('.mem-show .sym'); await host.screenshot({ path: `${SHOTS}/s-memory-flash.png` }); }
       await bots[2].page.waitForSelector('.sym-btn', { timeout: 30000 });
-      const twist = await host.locator('.talk-live[data-twist]').first().getAttribute('data-twist');
-      twists.push(twist);
       const shown = await host.evaluate((k) => window.__mem[k] ?? [], String(r));
       // Bez niza bi botovi kucali prazno i proba bi tek posle 30 s pala na isključenom „Pošalji“.
       if (shown.length < 3) throw new Error(`runda ${r}: niz nije pročitan sa table (${shown.length} simbola)`);
@@ -408,15 +405,17 @@ const scenarios = {
         for (const sym of s) await p.locator('.sym-btn', { hasText: sym }).first().click();
         await p.click('[data-g=send]');
       }
-      const slack = seq.length <= 4 ? 1 : 2;
-      const pts = (s) => (s.every((x, k) => x === seq[k]) ? 2 : lcs(seq, s) >= seq.length - slack ? 1 : 0);
+      lengths.push(seq.length);
+      const hits = (s) => s.filter((x, k) => x === seq[k]).length;
+      const pts = (s) => (hits(s) === seq.length ? 2 : hits(s) * 2 >= seq.length ? 1 : 0);
       expected['Đorđe'] += 2;
       expected.Mika += pts(mika);
       expected['Žika'] += pts(zika);
       await host.waitForSelector('.talk-live .results', { timeout: 20000 });
       if (SHOTS && r === 5) { await host.waitForTimeout(2500); await host.screenshot({ path: `${SHOTS}/s-memory.png` }); }
     }
-    console.log(`  preokreti: ${twists.join(', ')}`);
+    console.log(`  dužine nizova: ${lengths.join(', ')}`);
+    if (lengths.join() !== '4,5,6,7,7') throw new Error(`nizovi treba da budu 4, 5, 6, 7, 7 (dobijeno ${lengths.join(', ')})`);
     return expected;
   },
 

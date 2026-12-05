@@ -261,6 +261,13 @@ body.player .mole-legend { font-size: 17px; }
 @keyframes mem-stamp { 0% { transform: scale(3) rotate(-30deg); opacity: 0; } }
 .host .mem-reveal .result-row.perfect .avatar { animation: bounce-soft .5s cubic-bezier(.2, .8, .2, 1) backwards, mem-wave .6s ease-in-out 2; animation-delay: calc(var(--i, 0) * 120ms + 250ms), calc(250ms + (var(--n, 1) - var(--i, 0)) * 380ms + 500ms); }
 /* telefon: tasteri koji se utiskuju, polja koja se pune */
+/* Niz na telefonu (online): uvek u JEDNOM redu — redosled se čita sleva nadesno. Pločice su onolike
+   koliko ih stane (4 velike … 7 manjih); ranije su se velike pločice prelamale po dve u red. */
+.mem-show-phone .mem-line { --w: min(84px, calc((min(100vw, 720px) - 40px - (var(--n, 5) - 1) * 6px) / var(--n, 5))); flex-wrap: nowrap; gap: 6px; margin: 16px 0 10px; }
+.mem-show-phone .mem-line .sym { flex: none; width: var(--w); height: calc(var(--w) * 1.16); font-size: calc(var(--w) * .62); background: #fff; border: 3px solid #111118; border-radius: 14px; box-shadow: 0 5px 0 #111118; animation: pop .4s backwards; animation-delay: calc(var(--k, 0) * 70ms); }
+.mem-show-phone .mem-line .sym:nth-child(odd) { rotate: -2deg; }
+.mem-show-phone .mem-line .sym:nth-child(even) { rotate: 1.5deg; }
+.mem-trap { margin: 4px 0 0; }
 .mem-phone .sym-pad { gap: 12px 9px; padding-bottom: 6px; }
 .mem-phone .sym-btn { position: relative; background: #fff; border: 3px solid #111118; border-radius: 16px; box-shadow: 0 6px 0 #111118; transition: none; }
 .mem-phone .sym-btn:active { transform: translateY(6px); box-shadow: 0 0 0 #111118; background: #ffe600; }
