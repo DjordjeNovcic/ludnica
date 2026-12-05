@@ -634,7 +634,7 @@ body.board-body .bomb-live.two-bombs .bomb-big.bm-row { font-size: 112px; }
 @media (max-height: 700px) { body.player.online .rope-me { display: none; } }
 @media (max-height: 600px) { .rope-me { display: none; } }
 .tap-zone.result > .huge.rope-end { position: relative; isolation: isolate; font-size: 150px; height: 1.05em; width: 1.9em; filter: none; display: flex; justify-content: center; align-items: flex-end; }
-.tap-zone.result > .huge.rope-end.lost { margin-bottom: .3em; }
+.tap-zone.result > .huge.rope-end.lost { margin-bottom: .72em; } /* lik leži u blatu ispod svog okvira — naslov ide ispod njega, ne preko */
 .rope-end > i { position: absolute; right: -.1em; top: -.05em; font-size: .46em; font-style: normal; animation: emoji-in .5s var(--spring) calc(var(--fx0, 0ms) + .3s) backwards; }
 .rope-end.lost > i { top: auto; right: .1em; bottom: -.3em; width: 1.1em; font-size: 1em; z-index: -1; animation: none; }
 .rope-end.lost .rp { margin-right: .8em; }
