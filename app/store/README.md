@@ -89,28 +89,25 @@ No accounts, no ads, no tracking.
 ## Napomena za Apple-ovog ispitivača (App Review Information → Notes)
 
 ```
-Ludnica! is a local multiplayer party game. It needs at least 2 devices in the same room.
+Ludnica! is a multiplayer party game: 27 short mini-games, phones are the controllers.
+The app is in English and Serbian (SR / EN switch in the top-right corner of the home screen).
 
-How to test with ONE iPhone:
+QUICKEST WAY TO TEST (one iPhone, nothing else needed):
+On the home screen tap "Try it solo". You play a short party against two robots —
+no second device, no login. Tap "Ready" before each game.
+
+How to test a real room with ONE iPhone + a browser:
 1. Open the app → "New game" → "Phones only".
+2. Type a name, pick a character, tap "Join the game".
    A room with a 4-letter code and a QR code appears.
-2. On a Mac/PC browser open https://ludnica.app/ → "Join a game",
+3. On a Mac/PC browser open https://ludnica.app/ → "Join a game",
    type the 4-letter code and a name. (Or scan the QR code with a second phone.)
-3. Back on the iPhone tap "Start the party", then "Ready" on both screens.
-
-Alternatively: "New game" → "On a TV or laptop" → "Or use this phone as the board",
-and join from the browser the same way (the iPhone then shows the game board).
+4. Back on the iPhone tap "Start the party", then "Ready" on both screens.
 
 No login is required. Microphone is used only if the player taps "Voice" in an online room.
-Motion sensors are used by some games (Duel, Statue, Rodeo, Champagne); they also have tap fallbacks.
+Motion sensors are used by some games (Duel, Statue, Rodeo, Champagne, Fishing, Hot Potato);
+the app asks for permission with a "Turn on motion sensors" button the first time.
 Contact: ludnica.igra@gmail.com
-```
-
-**Od verzije koja ima „Probaj sam“ (sledeća posle 1.0)** dodaj na sam vrh napomene i ovo — ispitivaču tada ne treba drugi uređaj:
-
-```
-Quickest way to see the game: on the home screen tap "Try it solo".
-You play a short party against two robots — no second device, no login, no network needed.
 ```
 
 - Sign-in required: **No**
@@ -119,4 +116,4 @@ You play a short party against two robots — no second device, no login, no net
 ## Slike
 
 `screenshots/sr-1…6.png` (srpski) i `screenshots/en-1…6.png` (engleski). U App Store Connect → verzija → **iPhone 6.9" Display** → prevuci svih 6.
-Pravljeno Playwright-om iz prave igre (27 igara, bez lavirinta).
+Pravljeno Playwright-om iz prave igre (soba „samo telefoni“). Engleske slike imaju i natpis i aplikaciju na engleskom, srpske na srpskom.
