@@ -164,7 +164,7 @@ function renderHome(view = 'start', error = '') {
       <div class="home-actions">
         <button class="btn primary big home-btn" data-home="new">🎉 ${L('Nova igra', 'New game')}</button>
         <button class="btn big home-btn" data-home="join">🚪 ${L('Pridruži se igri', 'Join a game')}</button>
-        <a class="btn home-btn solo-btn" href="?online&local&solo&fresh">🤖 ${L('Probaj sam <small>protiv robota</small>', 'Try it solo <small>vs. robots</small>')}</a>
+        <a class="btn home-btn solo-btn" href="?online&local&solo&fresh&lang=${getLang()}">🤖 ${L('Probaj sam <small>protiv robota</small>', 'Try it solo <small>vs. robots</small>')}</a>
       </div>
       ${standalone() ? '' : `
         <button class="link install-btn" data-home-install ${installPrompt ? '' : 'hidden'}>📲 ${L('Instaliraj na telefon', 'Install on your phone')}</button>

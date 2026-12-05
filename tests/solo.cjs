@@ -49,6 +49,17 @@ const ORDER = process.argv[4] || 'reflex,rps,memory';
   // „Još jedna runda“ pokreće nove igre.
   await p.click('[data-action=more]'); await p.waitForSelector('[data-action=ready]', { timeout: 20000 });
   console.log('još jedna runda:', await p.locator('.party-pos-top').innerText());
+  // Engleski telefon (jezik nije ručno biran): i „Try it solo“ mora da bude na engleskom.
+  for (const [locale, word] of [['en-US', 'Ready'], ['sr-RS', 'Spreman']]) {
+    const c2 = await b.newContext({ locale, viewport: { width: 390, height: 844 }, hasTouch: true });
+    const h2 = await c2.newPage(); h2.on('pageerror', (e) => errors.push(e.message));
+    await h2.goto(`${B}/`); await h2.click('.solo-btn');
+    await h2.waitForSelector('[data-action=ready]', { timeout: 40000 });
+    const btn = await h2.locator('[data-action=ready]').innerText();
+    if (!btn.includes(word)) errors.push(`solo na ${locale}: dugme piše „${btn}“`);
+    console.log(`jezik ${locale}:`, btn.trim());
+    await c2.close();
+  }
   // „Pozovi društvo“ vodi na izbor table.
   await p.goto(`${B}/?new&local`); await p.waitForSelector('.mode-cards');
   console.log(errors.length ? 'GREŠKE ❌ ' + errors.join(' | ') : 'OK ✅');
