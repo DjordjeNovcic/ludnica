@@ -414,3 +414,135 @@ body.board-body .bars.vbars { --maxh: 96px; margin-top: 44px; }
 body.board-body .sheep-reveal:not(.tight) .herd { font-size: 56px; margin-top: -22px; }
 body.board-body .sheep-reveal:not(.tight) .groups { gap: 18px; margin-top: 22px; }
 .herd-sheep.lone .bx-burst { right: 92%; bottom: 8%; transform-origin: 100% 50%; }
+
+/* ---------- Penali: online soba (bez TV-a) — gol na telefonu ---------- */
+/* Ista scena kao na TV-u (goalHtml u penalty.js), ali sve u em: --pe se meri iz širine telefona i iz visine koja
+   ostane iznad spiska „posle runde“ (--rt), pa gol, moj red i bodovi uvek stanu iznad kartice.
+   Telefon se crta iznova pri svakom stanju — zato svaka animacija kreće od sata koraka (--t, vidi stampFx u player.js). */
+#app .pph-zone {
+  --pph-min: calc(var(--safe-top, 0px) + 12px); /* razmak od vrha; visok telefon: veći (--pph-max) */
+  --pph-max: var(--pph-min);
+  --pph-rest: 132px; /* visina teksta oko gola: dvoboj + moj red + strane + bodovi */
+  --pph-free: calc(100 * var(--dvh1, 1dvh) - var(--rt, 0px) - 26px);
+  --pe: clamp(9px, min(calc((100 * var(--vw1, 1vw) - 32px) / 18.2), calc((var(--pph-free) - var(--pph-min) - var(--pph-rest)) / 9.6)), 24px);
+  justify-content: flex-start;
+  /* Gol stoji na istom mestu dok se bira, u zaletu i posle šuta (da ne skoči kad stigne kartica); kad je tesno — primakne se vrhu. */
+  padding-top: clamp(var(--pph-min), calc(var(--pph-free) - var(--pph-rest) - 9.6 * var(--pe)), var(--pph-max));
+}
+@media (min-height: 760px) { #app .pph-zone { --pph-max: calc(var(--safe-top, 0px) + 11 * var(--dvh1, 1dvh)); } }
+/* Ko šutira protiv koga; moj lik je uokviren. Kod onoga ko vodi sobu, desno gore je ⏭ — red se suzi. */
+#app .pph-duel { display: flex; align-items: center; justify-content: center; gap: 6px; max-width: 100%; min-height: 24px; margin: 0 0 8px; font-size: 15px; line-height: 1.2; font-weight: 800; white-space: nowrap; }
+#app .pph-duel span { display: inline-flex; align-items: center; gap: 4px; min-width: 0; padding: 3px 9px 3px 6px; border-radius: 999px; background: rgb(0 0 0 / .3); }
+#app .pph-duel span b { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+#app .pph-duel span.me { box-shadow: 0 0 0 2px #ffe600; }
+#app .pph-duel i { flex: none; font-style: normal; font-weight: 700; font-size: 13px; opacity: .8; }
+#app .pph-zone:has(~ .skip-btn) .pph-duel { max-width: calc(100% - 72px); }
+@media (max-height: 759px) { #app .pph-zone:has(~ .skip-btn) .pph-duel { max-width: calc(100% - 40px); margin-right: 40px; gap: 4px; font-size: 14px; } } /* nizak telefon: red je u visini dugmeta — pomeri se ulevo */
+#app .pph-zone > h2:first-of-type { padding-left: 0; padding-right: 0; } /* naslov je ovde ispod gola, daleko od dugmeta ⏭ */
+#app .pph-cue { margin: 4px 0 2px; font-size: 26px; }
+#app .pph-line { margin: 6px 0 2px; font-size: clamp(18px, calc(5.6 * var(--vw1, 1vw)), 24px); text-wrap: balance; }
+#app .pph-detail { margin: 0; font-size: 14px; line-height: 1.4; }
+#app .pph-res > .pts-big { margin: 0; line-height: 1.2; }
+/* Gol „uđe“ jednom, kad krene biranje (--t); u zaletu i posle šuta je već tu. Moj red i bodovi stižu tek kad lopta stigne. */
+#app .pph-zone > .pph-duel, #app .pph-zone > .pph, #app .pph-zone > .pph-box { animation: none; }
+#app .pph-pick > .pph-box { animation: rise .35s var(--ease-out) var(--t, 0ms) backwards; }
+#app .pph-res > .pph-line, #app .pph-res > .pph-detail { animation-delay: calc(var(--t, 0ms) + .85s); }
+#app .pph-res > .pts-big { animation-delay: calc(var(--t, 0ms) + 1.15s); }
+#app .pph-runup .pen-runner { animation-delay: var(--t, 0ms); }
+/* Nizak telefon i puno igrača: strane šuta već pišu u spisku — taj red ustupa mesto golu. */
+@media (max-height: 720px) { #app:has(.round-table.many) .pph-detail { display: none; } #app:has(.round-table.many) .pph-zone { --pph-rest: 110px; } }
+/* Dok se bira: dvoboj (32px) i gol uzmu visinu koja ostane iznad naslova, sata i dugmadi (najviše punu veličinu);
+   ako je nema — prvo se skloni gol, pa i dvoboj. Sat i dugmad se ne skupljaju. */
+#app .pph-box { flex: 1 1 0; min-height: 0; max-height: calc(32px + 9.6 * var(--pe)); width: 100%; container-type: size; }
+#app .pph-box > .pph { font-size: min(var(--pe), calc((100cqh - 32px) / 9.6)); }
+@container (max-height: 118px) { #app .pph-box > .pph { display: none; } }
+@container (max-height: 31px) { #app .pph-box > .pph-duel { display: none; } }
+#app .pph-pick > .word-timer, #app .pph-pick > .pen-buttons, #app .pph-pick > .twist-badge { flex: none; }
+#app .pph-pick .round-label { position: static; margin: 0 0 4px; font-size: 13px; }
+#app .pph-pick.picked > .huge { margin: 6px 0 4px; }
+
+/* Scena: 15em × 5.9em (kao 560 × 220 px na TV-u); iznad je publika, ispod trava sa belom tačkom */
+#app .pph { --pt: var(--t, 0ms); position: relative; display: flow-root; flex: none; width: 15.54em; margin: 0 auto; font-size: var(--pe); line-height: 1; }
+/* Moj izbor na golu (samo na mom telefonu), dok šut ne krene */
+#app .pph-aim { position: absolute; left: .27em; top: 1.72em; width: 5em; height: 5.9em; z-index: 1; border: .12em dashed #ffe600; border-radius: .2em; background: rgb(255 230 0 / .24); pointer-events: none; animation: pph-aim .7s ease-in-out var(--pt) infinite alternate; }
+#app .pph-aim.mid { left: 5.27em; } #app .pph-aim.right { left: 10.27em; }
+#app .pph-aim.top { height: 2.95em; } #app .pph-aim.low { top: 4.67em; height: 2.95em; }
+@keyframes pph-aim { to { background-color: rgb(255 230 0 / .08); } }
+#app .pph .pen-goal { width: 15em; max-width: none; height: 5.9em; margin: 1.45em auto 1.95em; border-width: .27em .27em 0; border-radius: .16em .16em 0 0; outline-width: .13em; box-shadow: .2em .2em 0 var(--drop); }
+#app .pph .pen-goal::after { height: 1.88em; border-width: .13em; border-radius: .16em .16em .6em .6em; background: repeating-linear-gradient(90deg, #19a34a 0 1.7em, #17963f 1.7em 3.4em); }
+#app .pph .pen-goal::before { top: calc(100% + 1.23em); width: .8em; height: .27em; margin-left: -.4em; }
+#app .pph .pen-net { background-image: repeating-linear-gradient(45deg, #ffffff3d 0 .055em, transparent .055em .43em), repeating-linear-gradient(-45deg, #ffffff3d 0 .055em, transparent .055em .43em); }
+#app .pph .pen-bar { border-top-width: 2px; }
+#app .pph .pk-crowd { bottom: calc(100% + .35em); height: .8em; }
+#app .pph .pk-crowd::before { left: -.16em; right: -.16em; bottom: -.1em; height: .38em; border-radius: .16em; }
+#app .pph .pk-crowd i { width: .75em; height: .75em; border-width: max(1.5px, .08em); animation: pph-wave 1.9s ease-in-out calc(var(--pt) - var(--k) * 110ms) infinite; }
+#app .pph .pen-goal.scored .pk-crowd i { animation: pph-wave 1.9s ease-in-out calc(var(--pt) - var(--k) * 110ms) infinite, pph-jump .24s ease-in-out calc(var(--pt) + .6s + var(--k) * 31ms) infinite alternate; }
+@keyframes pph-wave { 0%, 60%, 100% { transform: translateY(.16em); } 30% { transform: translateY(-.24em) scale(1.08); } }
+@keyframes pph-jump { from { transform: translateY(.1em) scale(1.05, .92); } to { transform: translateY(-.43em) scale(.95, 1.1); } }
+/* Golman: cupka dok čeka, u zaletu šeta po golu, pa skače na svoju stranu (🧤 široki: dve rukavice) */
+#app .pph .pen-keeper { bottom: .07em; font-size: 2.41em; }
+#app .pph .pen-goal:not(.scored):not(.saved) .pk-keeper { animation: pph-ready .5s ease-in-out var(--pt) infinite alternate; }
+@keyframes pph-ready { from { transform: translateX(-.08em) scale(1.03, .96); } to { transform: translateX(.08em) scale(.98, 1.03); } }
+#app .pph .pen-goal.runup .pen-keeper { animation-delay: var(--pt); }
+#app .pph .pen-keeper.dive-left { animation: pph-dive-left .5s cubic-bezier(.3, 1.2, .5, 1) var(--pt) both; }
+#app .pph .pen-keeper.dive-right { animation: pph-dive-right .5s cubic-bezier(.3, 1.2, .5, 1) var(--pt) both; }
+#app .pph .pen-keeper.dive-mid { animation: pph-dive-mid .5s cubic-bezier(.3, 1.2, .5, 1) var(--pt) both; }
+#app .pph .pen-keeper.dive-left.low { animation-name: dive-left-low; }
+#app .pph .pen-keeper.dive-right.low { animation-name: dive-right-low; }
+#app .pph .pen-keeper.dive-mid.low { animation-name: dive-mid-low; }
+@keyframes pph-dive-left { 0% { left: 50%; transform: translateX(-50%); } 22% { left: 50%; transform: translateX(-50%) scale(1.14, .8); } 100% { left: 17%; transform: translateX(-50%) translateY(-.4em) rotate(-64deg); } }
+@keyframes pph-dive-right { 0% { left: 50%; transform: translateX(-50%); } 22% { left: 50%; transform: translateX(-50%) scale(1.14, .8); } 100% { left: 83%; transform: translateX(-50%) translateY(-.4em) rotate(64deg); } }
+@keyframes pph-dive-mid { 0% { transform: translateX(-50%); } 22% { transform: translateX(-50%) scale(1.14, .8); } 100% { transform: translateX(-50%) translateY(-.49em) scale(.95, 1.08); } }
+#app .pph .pk-keeper.happy .f-ready, #app .pph .pk-keeper.sad .f-ready, #app .pph .pk-keeper.happy .f-happy, #app .pph .pk-keeper.sad .f-sad { animation-delay: calc(var(--pt) + .62s); }
+#app .pph .pen-goal.saved .pk-keeper .pk-arm { animation-delay: calc(var(--pt) + .7s); }
+/* Lopta: čeka na tački, leti ka svojoj strani (za njom trag); gol = sklizne niz mrežu, odbrana = odbije se */
+#app .pph .pen-ball { bottom: -1.11em; font-size: 1.45em; }
+#app .pph .pen-goal.runup .pen-ball { bottom: -.37em; animation-delay: var(--pt); }
+#app .pph .pen-ball.shot-left { animation: pph-shot-left .5s ease-out calc(var(--pt) + .1s) forwards; }
+#app .pph .pen-ball.shot-mid { animation: pph-shot-mid .5s ease-out calc(var(--pt) + .1s) forwards; }
+#app .pph .pen-ball.shot-right { animation: pph-shot-right .5s ease-out calc(var(--pt) + .1s) forwards; }
+#app .pph .pen-ball.shot-left.low { animation-name: pph-shot-left-low; }
+#app .pph .pen-ball.shot-mid.low { animation-name: pph-shot-mid-low; }
+#app .pph .pen-ball.shot-right.low { animation-name: pph-shot-right-low; }
+@keyframes pph-shot-left { to { left: 16%; bottom: 2.22em; } }
+@keyframes pph-shot-mid { to { left: 50%; bottom: 2.59em; } }
+@keyframes pph-shot-right { to { left: 84%; bottom: 2.22em; } }
+@keyframes pph-shot-left-low { to { left: 16%; bottom: .44em; } }
+@keyframes pph-shot-mid-low { to { left: 50%; bottom: .37em; } }
+@keyframes pph-shot-right-low { to { left: 84%; bottom: .44em; } }
+#app .pph .pen-ball.ghost, #app .pph .pen-ball.ghost::before { animation-delay: calc(var(--pt) + .15s); }
+#app .pph .pen-ball.ghost.g2, #app .pph .pen-ball.ghost.g2::before { animation-delay: calc(var(--pt) + .2s); }
+#app .pph .pen-ball[class*="shot-"] .pk-spin { animation: pk-fly .5s ease-out calc(var(--pt) + .1s) both; }
+#app .pph .pen-goal.scored .pen-ball .pk-spin { animation: pk-fly .5s ease-out calc(var(--pt) + .1s) both, pph-settle .55s cubic-bezier(.5, 0, .7, 1.4) calc(var(--pt) + .62s) forwards; }
+#app .pph .pen-goal.saved .pen-ball .pk-spin { animation: pk-fly .5s ease-out calc(var(--pt) + .1s) both, pph-deflect .6s cubic-bezier(.3, 0, .8, .6) calc(var(--pt) + .6s) forwards; }
+/* nizak šut („šest polja“): lopta ostaje iznad gol-linije, da je presuda preko trave ne pokrije */
+#app .pph .pen-goal.scored .pen-ball.low .pk-spin { animation-name: pk-fly, pph-settle-low; }
+@keyframes pph-settle { to { transform: scale(.92) translateY(.67em) rotate(620deg); } }
+@keyframes pph-settle-low { to { transform: scale(.92) translateY(.1em) rotate(620deg); } }
+@keyframes pph-deflect { to { transform: translateY(3.15em) scale(1.7) rotate(760deg); opacity: 0; } }
+/* Udar: iskre i „PAF!“, mreža se zatrese, gol poskoči */
+#app .pph .c1-bits { --u: .0185em; }
+#app .pph .c1-bits i { left: -.17em; top: -.17em; width: .33em; height: .33em; border-width: max(1.5px, .055em); }
+#app .pph .pk-sparks i { animation-delay: calc(var(--pt) + .6s); }
+#app .pph .pen-ball .pk-word { font-size: .5em; animation-delay: calc(var(--pt) + .6s), calc(var(--pt) + 1.9s); }
+#app .pph .pen-goal.scored { animation: pph-quake .4s linear calc(var(--pt) + .6s); }
+#app .pph .pen-goal.scored .pen-net { animation: net-bulge .45s ease-out calc(var(--pt) + .55s); }
+@keyframes pph-quake { 10% { transform: translate(-.24em, .16em); } 25% { transform: translate(.21em, -.19em); } 40% { transform: translate(-.16em, -.1em); } 55% { transform: translate(.16em, .1em); } 70% { transform: translate(-.1em, .05em); } 85% { transform: translate(.05em, -.05em); } }
+/* Presuda („GOOOL!“ / „ODBRANA!“): pečat preko trave, kad lopta stigne */
+#app .pph .pen-verdict { position: absolute; left: 0; right: 0; bottom: .04em; z-index: 5; display: block; margin: 0; color: #ffe600; font-size: 1.7em; line-height: 1.1; text-align: center; white-space: nowrap; -webkit-text-stroke: .1em var(--ink); text-shadow: .12em .12em 0 var(--ink); pointer-events: none; animation: boom .5s var(--spring) calc(var(--pt) + .55s) backwards; }
+#app .pph .pen-verdict.save { color: #fff; }
+/* Manje kretanja (style.css tada gasi sve animacije): mirna krajnja stanja, u em */
+@media (prefers-reduced-motion: reduce) {
+  #app .pph .pen-keeper.dive-left { left: 17%; transform: translateX(-50%) translateY(-.4em) rotate(-64deg); }
+  #app .pph .pen-keeper.dive-right { left: 83%; transform: translateX(-50%) translateY(-.4em) rotate(64deg); }
+  #app .pph .pen-keeper.dive-mid { transform: translateX(-50%) translateY(-.49em); }
+  #app .pph .pen-keeper.dive-left.low { left: 18%; transform: translateX(-50%) rotate(-90deg); }
+  #app .pph .pen-keeper.dive-right.low { left: 82%; transform: translateX(-50%) rotate(90deg); }
+  #app .pph .pen-keeper.dive-mid.low { transform: translateX(-50%) scale(1.2, .75); }
+  #app .pph .pen-ball.shot-left { left: 16%; bottom: 2.22em; }
+  #app .pph .pen-ball.shot-mid { left: 50%; bottom: 2.59em; }
+  #app .pph .pen-ball.shot-right { left: 84%; bottom: 2.22em; }
+  #app .pph .pen-ball.shot-left.low, #app .pph .pen-ball.shot-right.low { bottom: .44em; }
+  #app .pph .pen-ball.shot-mid.low { bottom: .37em; }
+  #app .pph .pk-word { display: none; } /* bez animacije „PAF!“ ne bi nestao — pokrio bi golmana i loptu */
+}

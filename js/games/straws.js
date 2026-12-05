@@ -7,7 +7,7 @@
 // odluku su nasumični; runde imaju preokrete: 🔻 najkraća pobeđuje, 🔁 obavezna zamena,
 // 🃏 tajni džoker, 🔍 tačno znaš, 🙈 naslepo, ⚖️ sredina pobeđuje, 👀 proviri kod drugog.
 import { esc, shuffle } from '../ui.js';
-import { P, intro, introPhone, pickTwists, randStep, reactBar, startTimer, stopTimer, timerHost, timerPhone, twistBadge } from './common.js';
+import { P, intro, introPhone, pickTwists, randStep, reactBar, since, startTimer, stopTimer, timerHost, timerPhone, twistBadge } from './common.js';
 import { L } from '../i18n.js';
 import { flameArt, jokerArt } from '../art/straws.js';
 import { comicBurst } from '../art/c2-fx.js';
@@ -236,6 +236,71 @@ export function renderHost(ctx) {
     </section>`;
 }
 
+// Naslov sopstvenog rezultata, prema preokretu (🔻 najkraća / ⚖️ sredina pobeđuju), isto kao poeni (gainFor).
+function myTitle(g, r, id) {
+  const rank = r.sticks[id];
+  const gain = gainFor(g.twist, rank, r.n);
+  const extreme = rank === r.n ? L('najduža', 'longest') : L('najkraća', 'shortest');
+  const title = gain === 3
+    ? (g.twist === 'shortest' ? L('🔻 Najkraća — pobeda!', '🔻 Shortest — you win!') : g.twist === 'middle' ? L('⚖️ Zlatna sredina!', '⚖️ Golden middle!') : L('🔥 Najduža!', '🔥 Longest!'))
+    : gain < 0 ? `😬 ${extreme[0].toUpperCase()}${extreme.slice(1)}…`
+      : g.twist === 'middle' ? L('Blizu sredine', 'Near the middle') : L('Sredina', 'In the middle');
+  return `${title}${r.start[id] !== rank ? L(' (posle zamene)', ' (after swapping)') : ''}${r.joker === rank ? ' 🃏' : ''}`;
+}
+
+// Online soba (bez TV-a): otkrivanje na telefonu — isti prizor kao na TV-u, samo uspravno: red šibica svih igrača
+// (svoja kolona je obeležena), zamene jedna po jedna (dve šibice se ukrste u luku), džoker, pa ko pobeđuje.
+// Telefon se crta iznova pri svakom stanju, pa bi animacije stalno kretale ispočetka. Zato svaka ima svoj sat:
+// „izrastanje“ ide po satu koraka (--t), let šibica po satu zamene (--sw: pre koliko je OVA zamena stigla),
+// a kraj po --ft. Lete samo šibice iz zamene koja je upravo stigla — starije već stoje na svom mestu.
+function revealPhone(pc, g, r) {
+  const { id, local } = pc;
+  const players = pc.state.players;
+  const n = g.ids.length;
+  const mine = r.sticks[id] != null; // gledalac (nije u rundi) vidi isti prizor, bez svoje kolone
+  const swaps = r.swaps ?? [];
+  const cur = r.k > 0 && !r.done ? swaps[r.k - 1] : null; // zamena koja se upravo odigrava
+  const pts = mine ? r.gained?.[id] ?? 0 : 0;
+  const cols = g.ids.map((pid, i) => {
+    const rank = r.sticks[pid];
+    const pct = stickPct(r.cm[rank - 1], r.cm);
+    const gain = gainFor(g.twist, rank, r.n);
+    const got = r.gained?.[pid] ?? 0;
+    // Šibica u koloni je stigla iz kolone onog drugog: --dx = koliko kolona levo/desno je bila.
+    const fly = cur?.includes(pid) ? (cur[0] === pid ? 'fly-a' : 'fly-b') : '';
+    const dx = fly ? g.ids.indexOf(cur[0] === pid ? cur[1] : cur[0]) - i : 0;
+    const cm = cmText(r.cm[rank - 1]).split(' ');
+    return `
+        <div class="stick-col sl-col ${pid === id ? 'me' : ''} ${fly ? 'swapping' : ''} ${r.done && gain === 3 ? 'long' : ''} ${r.done && gain < 0 ? 'short' : ''}" style="--i:${i}">
+          ${r.joker && r.joker === rank ? `<b class="stick-joker ${fly ? 'moved' : ''}" style="--p:${pct}">${jokerArt()}</b>` : ''}
+          ${stick(pct, `lit ${fly}`, fly ? `style="--dx:${dx}"` : '')}
+          <span class="sl-av">${P(players, pid)?.avatar ?? ''}</span>
+          <span class="sl-name">${esc(P(players, pid)?.name ?? '')}</span>
+          ${r.done ? `<b class="pts ${got > 0 ? 'plus' : 'minus'}">${got > 0 ? '+' : ''}${got}</b>` : `<small class="sl-cm">${cm[0]}<i> ${cm[1]}</i></small>`}
+        </div>`;
+  }).join('');
+  // Ispod naslova: ko sa kim baš sad menja (krupno); ispod šibica: sve zamene redom (samo likovi, da stane i 8 igrača).
+  const now = cur
+    ? `<p class="sl-now on"><span>${nameOf(players, cur[0])}</span><b>⇄</b><span>${nameOf(players, cur[1])}</span></p>`
+    : `<p class="sl-now muted">${swaps.length ? L('Zamene idu jedna po jedna…', 'The swaps go one by one…') : L('Niko nije menjao 🤝', 'Nobody swapped 🤝')}</p>`;
+  const log = swaps.length
+    ? `<p class="sl-log">${swaps.map(([a, b], i) => `<span class="${i < r.k ? 'done' : ''} ${i === r.k - 1 ? 'now' : ''}">${i + 1}. ${P(players, a)?.avatar ?? ''}⇄${P(players, b)?.avatar ?? ''}</span>`).join('')}</p>`
+    : '';
+  const foot = !mine ? reactBar(L('Navijaj:', 'Cheer:'))
+    : r.done ? `<p class="sl-mine"><span class="muted">${cmText(r.cm[r.sticks[id] - 1])}</span><b class="pts-big">${pts > 0 ? '+' : ''}${pts}</b></p>`
+      : `<p class="sl-mine">${r.joker && r.joker === r.sticks[id] ? '🃏 ' : ''}${L('Tvoja', 'Yours')}: <b>${stickNote(g, r, id)}</b></p>`;
+  return `
+    <section class="tap-zone straws-live ${r.done ? `sl-done ${pts >= 3 ? 'win' : pts < 0 ? 'lose' : ''}` : ''} ${n > 6 ? 'many' : ''} ${mine ? '' : 'spect'}" data-twist="${g.twist}" style="--n:${n}; --sw:${since(local, 'straws-swap', `${g.nonce}:${g.round}:${r.k}`)}">
+      ${r.done ? '' : `<div class="round-label">${L('Runda', 'Round')} ${g.round}/${g.rounds}</div>`}
+      ${twistBadge(twistOf(g))}
+      <h2 class="sl-title">${r.done && mine ? myTitle(g, r, id) : revealTitle(g, r)}</h2>
+      ${r.done ? '' : now}
+      <div class="sticks-row sl-row">${cols}</div>
+      ${r.done ? '' : log}
+      ${foot}
+    </section>`;
+}
+
 export function onPrivate(pc, type, payload) {
   if (type !== 'stick') return;
   pc.local.stick = { key: `${payload.nonce}:${payload.round}`, ...payload };
@@ -282,8 +347,10 @@ export function renderPlayer(pc) {
   }
 
   const r = g.result;
-  // Online soba (bez TV-a): umesto „gledaj tablu“ telefon sam kaže dokle je otkrivanje stiglo (dužine su u spisku ispod).
   const { online } = pc.state;
+  // Online soba (bez TV-a): telefon je jedini ekran, pa sam crta ceo prizor (red šibica, zamene, džoker) — i gledaocu.
+  if (online && r.cm && r.start && r.sticks) return revealPhone(pc, g, r);
+  // Ispod, uz „online“: samo ako stanje stigne od starije verzije igre (bez dužina) — telefon bar kaže dokle se stiglo.
   if (spectator || r.sticks[id] == null) return `<section class="tap-zone intro"><div class="huge">🍿</div><h2>${online ? revealTitle(g, r) : L('Gledaj tablu!', 'Watch the board!')}</h2>${reactBar(L('Navijaj:', 'Cheer:'))}</section>`;
   if (!r.done) {
     if (online) {
@@ -293,19 +360,11 @@ export function renderPlayer(pc) {
     return `<section class="tap-zone intro"><div class="huge">⇄</div><h2>${L('Gledaj tablu — zamene idu jedna po jedna…', 'Watch the board — the swaps go one by one…')}</h2></section>`;
   }
   const pts = r.gained[id] ?? 0;
-  const changed = r.start[id] !== r.sticks[id];
   const rank = r.sticks[id];
-  // Naslov prema preokretu (🔻 najkraća / ⚖️ sredina pobeđuju), isto kao poeni (gainFor).
-  const gain = gainFor(g.twist, rank, r.n);
-  const extreme = rank === r.n ? L('najduža', 'longest') : L('najkraća', 'shortest');
-  const title = gain === 3
-    ? (g.twist === 'shortest' ? L('🔻 Najkraća — pobeda!', '🔻 Shortest — you win!') : g.twist === 'middle' ? L('⚖️ Zlatna sredina!', '⚖️ Golden middle!') : L('🔥 Najduža!', '🔥 Longest!'))
-    : gain < 0 ? `😬 ${extreme[0].toUpperCase()}${extreme.slice(1)}…`
-      : g.twist === 'middle' ? L('Blizu sredine', 'Near the middle') : L('Sredina', 'In the middle');
   return `
     <section class="tap-zone result straws-res ${pts >= 3 ? 'win' : pts < 0 ? 'lose' : ''}">
       <div class="my-stick ${pts >= 3 ? 'long' : pts < 0 ? 'short' : ''}">${pts >= 3 ? comicBurst('', { cls: 'stay back' }) : ''}${stick(stickPct(r.cm[rank - 1], r.cm), 'lit')}</div>
-      <h2>${title}${changed ? L(' (posle zamene)', ' (after swapping)') : ''}${r.joker === rank ? ' 🃏' : ''}</h2>
+      <h2>${myTitle(g, r, id)}</h2>
       <p class="muted">${cmText(r.cm[rank - 1])}</p>
       <p class="pts-big">${pts > 0 ? '+' : ''}${pts}</p>
     </section>`;

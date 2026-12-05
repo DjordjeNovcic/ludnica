@@ -427,24 +427,25 @@ export function renderPlayer(pc) {
   if (g.step === 'boom') {
     const me = g.booms.find((b) => b.id === id);
     const gain = g.booms.filter((b) => b.id !== id).length;
-    // Online soba (bez TV-a): kod koga je puklo piše i ovde (na TV-u je to naslov).
+    // Online soba (bez TV-a): ko je preživeo vidi i samu eksploziju i kod koga je puklo (na TV-u je to ceo ekran).
     const victims = pc.state.online && !me ? g.booms.map((b) => find(b.id)).filter(Boolean) : [];
+    if (victims.length) return watchBoom(victims, gain);
     return `
       <section class="tap-zone result ${me ? 'boom-me' : ''}">
         <div class="huge">${me ? boomArt(L('BUM!', 'BOOM!')) : '😅'}</div>
         <h2>${me ? (me.why === 'overload' ? L('BUM! Prenapumpao/la si! 🎈', 'BOOM! You overpumped it! 🎈') : L('BUM! Kod tebe je puklo.', 'BOOM! It blew up on you.')) : L('Preživeo/la si!', 'You survived!')}</h2>
-        <p class="pts-big">${me ? `${gain ? `+${gain} ` : ''}−2` : `+${gain}`}</p>${victims.length ? `
-        <p class="muted">💥 ${L('Puklo kod', 'It blew up on')}: ${victims.map((p) => `${p.avatar} <b>${esc(p.name)}</b>`).join(', ')}</p>` : ''}
+        <p class="pts-big">${me ? `${gain ? `+${gain} ` : ''}−2` : `+${gain}`}</p>
       </section>`;
   }
 
   // --- traje runda ---
   const bomb = bombOf(g, id);
-  // Online soba (bez TV-a), „Samo u krug“: redosled kruga stoji u samom natpisu, ne „na TV-u“.
-  const tw = pc.state.online && g.twist === 'ring' && g.ring?.length
-    ? { ...twistOf(g), hint: `${ringHint()}: ${g.ring.map((pid) => find(pid)?.avatar ?? '❔').join(' → ')}` }
-    : twistOf(g);
+  const tw = twistOf(g);
+  // Online soba: satovi bacanja teku i dok sam držim bombu (da se po povratku na scenu ne odigra staro bacanje).
+  const clocks = pc.state.online ? watchClocks(local, g) : null;
   if (!bomb) {
+    // Online soba (bez TV-a): cela scena je na telefonu — krug igrača, bomba kod onoga ko je drži, let pri bacanju.
+    if (pc.state.online) return watchScene(pc, clocks);
     const live = liveBombs(g);
     const watched = live.map((b) => find(b.holder));
     const gave = live.some((b) => b.from === id);
@@ -507,6 +508,158 @@ export function renderPlayer(pc) {
       ${g.twist !== 'classic' ? `<div class="bomb-tw">${tw.emoji} ${tw.name}</div>` : ''}
       <div class="bomb-task view-${view}" style="--since:${since(local, 'bomb-task', `${key}:${view}:${view === 'task' ? local.task?.type : ''}`)}">${body}</div>
     </section>`;
+}
+
+// --- online soba (bez TV-a): scena za one koji gledaju ----------------------
+// Na TV-u je ovo ceo ekran (renderHost): igrači u redu, bomba kod onoga ko je drži, let pri svakom bacanju.
+// Na telefonu (uspravno) igrači sede u krug oko stola, „ja“ sam dole; bomba stoji na stolu ispred onoga ko je drži.
+// Sve se crta iz javnog stanja, pa preokreti važe sami od sebe: „Tihi fitilj“ ne šalje vrućinu (heat je 0).
+const RING_ASPECT = 1.1; // visina / širina kruga (isto u CSS-u: .bw-ring) — zbog ugla strelica
+const SPLASH_MS = 3000; // koliko stoji „BUM!“ kad pukne prva od dve bombe
+const ARROW = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h10V4l9 8-9 8v-5H3z"/></svg>';
+
+// Sat svakog bacanja (i poslednje eksplozije dok runda traje): ekran se stalno crta iznova,
+// a let sme da krene samo jednom po bacanju — pre koliko ms je bomba promenila ruke (vidi `since`).
+function watchClocks(local, g) {
+  return {
+    bombs: new Map(liveBombs(g).map((b) => [b.k, since(local, `bw-bomb${b.k}`, `${g.nonce}:${g.round}:${b.k}:${b.seq}`)])),
+    boom: g.booms?.length ? since(local, 'bw-splash', `${g.nonce}:${g.round}:${g.booms.length}`) : null,
+  };
+}
+
+function watchScene(pc, clocks) {
+  const g = pc.state.game;
+  const { id, local } = pc;
+  const players = pc.state.players;
+  const find = (pid) => players.find((p) => p.id === pid);
+  const who = (p) => `${p?.avatar ?? '❔'} ${esc(p?.name ?? '?')}`;
+  const live = liveBombs(g);
+
+  // Redosled kao na TV-u (krug ili spisak runde), okrenut tako da sam ja dole; dalje u smeru kazaljke.
+  let order = [...(g.ring ?? g.ids ?? [])];
+  const mine = order.indexOf(id);
+  if (mine > 0) order = [...order.slice(mine), ...order.slice(0, mine)];
+  const n = order.length;
+  const raw = order.map((_, i) => {
+    const a = Math.PI / 2 + (2 * Math.PI * i) / Math.max(1, n);
+    return [50 + 50 * Math.cos(a), 50 + 50 * Math.sin(a)];
+  });
+  // Sa 3 ili 5 igrača krug nije simetričan gore–dole: pomeri ga da stoji na sredini.
+  const ys = raw.map((p) => p[1]);
+  const shift = n > 2 ? 50 - (Math.min(...ys) + Math.max(...ys)) / 2 : 0;
+  const pos = raw.map(([x, y]) => [x, y + shift]);
+  const cy = 50 + shift;
+  const pct = (v) => `${v.toFixed(1)}%`;
+  // Što više igrača, to manji likovi i bomba (da 8–10 igrača stane u krug na malom telefonu).
+  const [av, cw, bs, nf] = n <= 4 ? [44, 96, 92, 14] : n <= 6 ? [38, 84, 86, 13] : n <= 8 ? [32, 74, 80, 12] : [26, 62, 68, 11];
+  // Mesto bombe: kod igrača, pomereno ka sredini stola za toliko piksela da mu ne pokrije lik i ime.
+  // Vraća „x%, y%, pomak x, pomak y“ (procenti = mesto igrača u krugu, pomak u px).
+  const half = (av * 1.14 + nf * 1.15 + 10) / 2; // pola visine pločice igrača
+  const spot = (pid) => {
+    const i = order.indexOf(pid);
+    if (i < 0) return [pct(50), pct(cy), '0px', '0px'];
+    const dx = 50 - pos[i][0];
+    const dy = (cy - pos[i][1]) * RING_ASPECT;
+    const len = Math.hypot(dx, dy) || 1;
+    const [ux, uy] = [dx / len, dy / len];
+    // Do ivice pločice u tom pravcu + poluprečnik bombe; ispod igrača još malo, zbog fitilja.
+    const d = Math.min((cw / 2 - 4) / Math.abs(ux || 1e-6), half / Math.abs(uy || 1e-6)) + bs * 0.34 + (uy > 0 ? bs * 0.32 * uy * uy : 0);
+    return [pct(pos[i][0]), pct(pos[i][1]), `${(ux * d).toFixed(0)}px`, `${(uy * d).toFixed(0)}px`];
+  };
+
+  const clock = clocks.bombs;
+
+  const chips = order.map((pid, i) => {
+    const p = find(pid);
+    const held = live.find((b) => b.holder === pid);
+    const boomed = g.booms?.some((b) => b.id === pid);
+    const cls = [pid === id ? 'me' : '', held ? `has h${held.heat}` : '', boomed ? 'sooty' : '', p?.connected ? '' : 'away'].filter(Boolean).join(' ');
+    return `
+        <div class="bw-chip ${cls}" style="left:${pct(pos[i][0])}; top:${pct(pos[i][1])}${held ? `; --since:${clock.get(held.k)}` : ''}">
+          <span class="avatar">${p?.avatar ?? '❔'}</span><span class="name">${esc(p?.name ?? '?')}</span>${boomed ? '<span class="chip-soot" aria-hidden="true"><i></i><i></i><i></i></span>' : ''}
+        </div>`;
+  }).join('');
+
+  // „Samo u krug“: strelice između suseda pokazuju redosled; ona od onoga ko drži bombu je istaknuta.
+  // Stoje na krugu, na pola puta između dva suseda (kad je igrača malo, tetiva bi išla preko stola), okrenute niz krug.
+  const arrows = g.ring && n > 2 ? order.map((pid, i) => {
+    const a = Math.PI / 2 + (2 * Math.PI * (i + 0.5)) / n;
+    const r = 50 * Math.max(Math.cos(Math.PI / n), 0.9);
+    const rot = Math.round((Math.atan2(RING_ASPECT * Math.cos(a), -Math.sin(a)) * 180) / Math.PI);
+    return `<i class="bw-arrow ${live.some((b) => b.holder === pid) ? 'next' : ''}" style="left:${pct(50 + r * Math.cos(a))}; top:${pct(cy + r * Math.sin(a))}; --rot:${rot}deg">${ARROW}</i>`;
+  }).join('') : '';
+
+  // Bomba: jedan element po bombi. Miruje kod onoga ko je drži, a pri bacanju doleti od onoga ko ju je bacio;
+  // na početku runde (ili kad „skoči“ jer je neko otišao) padne odozgo.
+  // Kod igrača na desnoj strani kruga bomba je okrenuta kao u ogledalu — da fitilj gleda od njega, a ne preko imena.
+  const bombs = live.map((b) => {
+    const to = spot(b.holder);
+    const thrown = b.from && order.includes(b.from);
+    const from = thrown ? spot(b.from) : to;
+    const at = (name, [x, y, ox, oy]) => `--${name}x:${x}; --${name}y:${y}; --${name}ox:${ox}; --${name}oy:${oy}`;
+    const flip = (pos[order.indexOf(b.holder)]?.[0] ?? 50) > 50.5;
+    return `
+        <div class="bw-bomb h${b.heat} ${thrown ? '' : 'drop'} ${flip ? 'flip' : ''}" style="${at('f', from)}; ${at('t', to)}; --since:${clock.get(b.k)}" aria-hidden="true"><i><b><span class="bw-wob">${bombArt({ heat: b.heat })}</span></b></i></div>`;
+  }).join('');
+
+  // „Dve bombe“: prva je pukla, druga još gori — „BUM!“ preko stola (i blesak), pa nazad na scenu.
+  const last = g.booms?.[g.booms.length - 1];
+  let splash = '';
+  let flash = '';
+  if (last && -parseInt(clocks.boom, 10) < SPLASH_MS) {
+    const key = `${g.nonce}:${g.round}:${g.booms.length}`;
+    if (local.bwSplash !== key) {
+      local.bwSplash = key;
+      setTimeout(pc.render, SPLASH_MS + 60); // skloni natpis i ako u međuvremenu ne stigne novo stanje
+    }
+    // Blesak je van kruga: krug se na kraju trese (transform), a blesak ide preko celog ekrana.
+    flash = `<div class="bw-flash" style="--since:${clocks.boom}"></div>`;
+    splash = `
+        <div class="bw-splash" style="--since:${clocks.boom}">
+          <span class="bw-splash-art">${boomArt(L('BUM!', 'BOOM!'))}</span>
+          <b>${last.id === id ? L('Kod tebe je puklo!', 'It blew up on you!') : `${sootFace(find(last.id)?.avatar ?? '❔')} ${esc(find(last.id)?.name ?? '?')}`}</b>
+          <span>−2 · ${L('druga bomba još gori!', 'the other bomb is still lit!')}</span>
+        </div>`;
+  }
+
+  // Natpis preokreta: u krugu redosled pokazuju strelice na samoj sceni (ne „na TV-u“).
+  const base = twistOf(g);
+  const tw = g.twist === 'ring' ? { ...base, hint: `${ringHint()} ${L('(prati strelice)', '(follow the arrows)')}` } : base;
+  const holders = live.map((b) => `<b>${who(find(b.holder))}</b>`).join(L(' i ', ' & '));
+  const giver = live.length === 1 ? find(live[0].from) : null;
+  const next = g.twist === 'ring' && live.some((b) => throwTargets(g, players, b.holder).targets[0]?.id === id);
+  const hint = g.booms?.some((b) => b.id === id) ? L('💥 Kod tebe je puklo (−2) · druga bomba još gori!', '💥 It blew up on you (−2) · the other bomb is still lit!')
+    : next ? L('Ti si sledeći/a u krugu! 😬', 'You’re next in the circle! 😬')
+      : live.some((b) => b.from === id) ? L('Rešio/la si je se! 😎', 'Got rid of it! 😎')
+        : giver ? `← ${L('dobio/la od', 'got it from')} ${who(giver)}`
+          : L('Samo da ne dođe kod tebe…', 'Just pray it doesn’t come to you…');
+
+  return `
+      <section class="tap-zone bomb-watch bw-on heat-${g.heat}">
+        <div class="round-label">${L(`Runda ${g.round}/${g.rounds}`, `Round ${g.round}/${g.rounds}`)}</div>
+        ${twistBadge(tw)}
+        <div class="bw-scene ${n <= 6 ? 'few' : ''}" style="--av:${av}px; --cw:${cw}px; --ch:${Math.ceil(half)}px; --bs:${bs}px; --nf:${nf}px; --cy:${pct(cy)}">
+          <div class="bw-ring">
+            <div class="bw-table" aria-hidden="true"></div>${arrows}${chips}${bombs}${splash}
+          </div>
+        </div>
+        <p class="bw-cap">${live.length > 1 ? L('Bombe su kod', 'The bombs are with') : L('Bomba je kod', 'The bomb is with')}: ${holders}</p>
+        <p class="muted bw-hint">${hint}</p>
+        ${reactBar(L('Zezaj onoga sa bombom:', 'Tease the bomb holder:'))}
+        ${flash}
+      </section>`;
+}
+
+// Kraj runde u online sobi, za one koji su preživeli: eksplozija i čađava lica žrtava, pa moj rezultat.
+// (Spisak „posle runde“ je pri dnu ekrana — zato je sve zbijeno.)
+function watchBoom(victims, gain) {
+  return `
+      <section class="tap-zone result bw-boom">
+        <div class="huge">${boomArt(L('BUM!', 'BOOM!'))}</div>
+        <p class="bw-victims">${L('Puklo kod', 'It blew up on')}: ${victims.map((p) => `<span class="boom-victim">${sootFace(p.avatar)} <b>${esc(p.name)}</b></span>`).join(', ')}</p>
+        <h2>${L('Preživeo/la si!', 'You survived!')} 😅</h2>
+        <p class="pts-big">+${gain}</p>
+      </section>`;
 }
 
 function renderTask(task, heat = 0, local = {}) {

@@ -8,9 +8,9 @@
 // Ko izađe iz igre dok je na potezu — preskače se (ne okida se umesto njega).
 import { esc, shuffle } from '../ui.js';
 import { L } from '../i18n.js';
-import { P, intro, introPhone, pickTwists, randStep, reactBar, startTimer, stopTimer, timerHost, timerPhone, twistBadge } from './common.js';
+import { P, intro, introPhone, pickTwists, randStep, reactBar, since, startTimer, stopTimer, timerHost, timerPhone, twistBadge } from './common.js';
 import { pistolArt, squirtScene } from '../art/squirt.js';
-import { heroIntro } from '../art/c1fx.js';
+import { bits, burstWord, heroIntro } from '../art/c1fx.js';
 
 export const meta = {
   id: 'squirt',
@@ -249,11 +249,138 @@ export function renderHost(ctx) {
     </section>`;
 }
 
+// --- online soba (bez TV-a) ---------------------------------------------------
+// Telefon je jedini ekran, pa sam crta ono što bi inače bilo na TV-u: krug igrača, pištolj koji
+// nišani u onoga ko je na potezu, burence, suvi „KLIK!“ i „PLJAS!“ — za sve, ne samo za onoga ko okida.
+// Ekran se crta iznova pri svakom stanju, pa sve animacije idu preko --ft/--t (vidi stampFx u player.js);
+// data-fx na omotaču menja se sa svakim potezom, da --ft krene ispočetka i kad korak ostane „turn“ (dodavanje).
+
+// Krug: redom kojim ide pištolj. Ko ga drži (🔫 doklizi od prethodnog), ko je već dodao (👉), kuda ide krug (› ili ‹).
+function ringOnline(g, players, me) {
+  const cur = g.step === 'click' ? g.clicker : current(g);
+  const ci = g.order.indexOf(cur);
+  const from = g.step === 'turn' && g.last && g.last.id !== cur ? g.order.indexOf(g.last.id) : -1;
+  const fresh = g.step === 'turn' && g.last?.move === 'pass' ? g.last.id : null; // upravo dodao: 👉 iskoči
+  return `<ol class="sq-ring ${(g.dir ?? 1) < 0 ? 'rev' : ''}" style="--n:${g.order.length}">${g.order.map((pid) => {
+    const p = P(players, pid);
+    return `<li class="${pid === cur ? 'now' : ''} ${pid === me ? 'me' : ''} ${p?.connected === false ? 'off' : ''}"><span class="avatar">${p?.avatar ?? ''}</span><span class="name">${esc(p?.name ?? '')}</span>${g.passed?.[pid] ? `<i class="sq-tag ${fresh === pid ? 'new' : ''}">👉</i>` : ''}${pid === cur ? `<i class="sq-has"${from >= 0 ? ` style="--from:${from - ci}"` : ''}>🔫</i>` : ''}</li>`;
+  }).join('')}</ol>`;
+}
+
+// Scena kao na TV-u (isti crtež i iste klase), plus: posle suvog okidanja još tren ostaje
+// onaj ko je okinuo (KLIK! i +poeni kod njega), pa tek onda pištolj pređe na sledećeg.
+function sceneOnline(g, players, id, state) {
+  const last = state === 'turn' && ['pull', 'pass'].includes(g.last?.move) ? g.last.move : '';
+  const face = (p) => `<b>${p?.avatar ?? ''}</b><small>${esc(p?.name ?? '')}</small>`;
+  const prev = last === 'pull' ? `<div class="sq-prev" aria-hidden="true">${face(P(players, g.last.id))}<em>+${g.last.pts}</em></div>` : '';
+  return `
+    <div class="sq-scene st-${state} ${last ? `was-${last}` : ''}">
+      <div class="sq-gunbox">${pistolArt(gunOf(g))}${last === 'pull' ? burstWord(L('KLIK!', 'CLICK!'), 'sq-word') : ''}</div>
+      <div class="sq-target">
+        ${face(P(players, id))}
+        ${state === 'splash' ? `<span class="sq-drips"><i></i><i></i><i></i><i></i></span>${bits(10, 'arc sq-spray', [-170, -10], [50, 130])}${burstWord(splashWord(), 'sq-word')}` : ''}
+        ${state === 'click' ? '<i class="sq-fear">💧</i><i class="sq-fear">💧</i>' : ''}
+      </div>
+      ${prev}
+    </div>`;
+}
+
+// Komore redom kojim se okidaju (kao burence, samo razvučeno u red, da se čita i na malom ekranu):
+// suve su potamnele, sledeća svetli; kad pljusne, vidi se gde je bila voda (💦💦: obe mokre komore, kao na TV-u).
+function chambersOnline(g) {
+  const wet = g.step === 'splash' ? g.wet ?? [] : [];
+  return `<div class="sq-cyl" role="img" aria-label="${L(`suvih komora: ${g.pulls} od ${g.chambers}`, `dry chambers: ${g.pulls} of ${g.chambers}`)}">${Array.from({ length: g.chambers }, (_, i) => `<i class="${wet.includes(i) ? (i === g.pulls ? 'wet' : 'wet2') : i < g.pulls ? `dry ${i === g.pulls - 1 && g.step === 'turn' && g.last?.move === 'pull' ? 'new' : ''}` : i === g.pulls ? 'next' : ''}"></i>`).join('')}</div>`;
+}
+
+function renderOnline(pc) {
+  const g = pc.state.game;
+  const { local, id } = pc;
+  const players = pc.state.players;
+  const playing = g.order.includes(id); // ko je ušao usred igre samo gleda (i navija)
+  const label = `<div class="round-label">${L('Runda', 'Round')} ${g.round}/${g.rounds}</div>${twistBadge(twistOf(g))}`;
+  const guest = playing ? '' : `<p class="muted small sq-guest">🍿 ${L('Igraš od sledeće igre', "You're in from the next game")}</p>`;
+  // Natpis preokreta uskoči jednom po rundi (svoj sat) — inače bi iskakao pri svakom „klik…“ i svakom novom potezu.
+  const tw = `style="--tw:${since(local, 'sqTwist', g.round)}"`;
+
+  if (g.step === 'splash') {
+    const me = g.splash === id;
+    const w = P(players, g.splash);
+    // Krug ovde ne treba: ko je šta uradio piše u spisku „posle runde“ pri dnu, a scena mora da stane iznad njega.
+    return `
+      <section class="tap-zone squirt-phone sq-on st-splash ${playing ? `done ${me ? 'out' : 'ok'}` : ''} ${g.twist !== 'classic' ? 'tw' : ''}" data-fx="splash-${g.round}" ${tw}>
+        ${label}
+        <div class="sq-ph">${sceneOnline(g, players, g.splash, 'splash')}</div>
+        <h2>${me ? L('Pokvasio/la si se!', 'You got soaked!') : `💦 ${splashWord()} ${w?.avatar ?? ''} ${esc(w?.name ?? '')}`}</h2>
+        <p class="sq-line"><span class="pts minus">${g.last?.pts ?? SPLASH}</span> · ${wetWhere(g)}</p>
+        ${chambersOnline(g)}
+        ${me ? '' : playing ? `<p class="sq-line sq-dry">😅 ${L('Ti si suv/a!', 'You stayed dry!')}</p>` : guest}
+      </section>`;
+  }
+
+  const cur = g.step === 'click' ? g.clicker : current(g);
+  const now = P(players, cur);
+  const mine = cur === id;
+  const canPass = !g.passed?.[cur] && g.twist !== 'nopass';
+  const ring = ringOnline(g, players, id);
+  // 🔄 Obrni smer: kuda krug ide sada (kao na TV-u); posle dodavanja se znak okrene.
+  const dir = g.twist === 'reverse' ? `<p class="sq-dir ${g.step === 'turn' && g.last?.flip ? 'flip' : ''}"><i>${g.dir > 0 ? '🔃' : '🔄'}</i> ${g.dir > 0 ? L('smer: napred', 'direction: forward') : L('smer: unazad', 'direction: backwards')}</p>` : '';
+  const news = g.step === 'turn' ? lastLine(g, players) : '';
+
+  if (g.step === 'turn' && mine) {
+    // Na potezu: dugmad ostaju velika i sama; oko njih samo krug (ko je posle mene) i šta se upravo desilo.
+    // Posle tapa ekran ostaje isti (dugmad zaključana, izabrano označeno) dok ne stigne odgovor — bez treptaja.
+    const sent = local.sentKey === g.turnKey;
+    if (!sent && local.vibeKey !== g.turnKey) { local.vibeKey = g.turnKey; navigator.vibrate?.([80, 60, 80]); }
+    const picked = (v) => (sent && local.sentMove === v ? 'picked' : '');
+    return `
+      <section class="tap-zone squirt-phone mine sq-on sq-mine ${sent ? `sent ${local.sentMove === 'pass' ? 'gave' : ''}` : ''}" data-fx="${esc(g.turnKey)}" ${tw}>
+        ${label}
+        ${ring}${dir}
+        <h2>${L('Ti si na potezu! 🔫', 'Your turn! 🔫')}</h2>
+        ${news ? `<p class="sq-line sq-news"><span>${news}</span></p>` : ''}
+        <div class="sq-ph solo">${pistolArt(gunOf(g))}</div>
+        ${chambersOnline(g)}
+        <p class="squirt-odds">${cap(odds(g))} 💦</p>
+        ${timerPhone(g, local)}
+        <div class="squirt-buttons">
+          <button class="btn primary big ${picked('pull')}" data-g="squirt" data-v="pull" ${sent ? 'disabled' : ''}>💦 ${L('Okini', 'Pull')}<small>${stakes(g)}</small></button>
+          <button class="btn big ${picked('pass')}" data-g="squirt" data-v="pass" ${canPass && !sent ? '' : 'disabled'}>👉 ${g.twist === 'nopass' ? L('Bez dodavanja', 'No passing') : canPass ? L('Dodaj dalje', 'Pass') : L('Već si dodao/la', 'Already passed')}<small>${g.twist === 'nopass' ? L('u ovoj rundi svi okidaju', 'everyone pulls this round') : canPass ? L('bez rizika · samo jednom po rundi', 'no risk · only once per round') : L('sad moraš da okineš', 'now you have to pull')}</small></button>
+        </div>
+        <p class="muted small squirt-late">${L(`Ako istekne vreme: ${canPass ? 'pištolj ide dalje' : 'okida se samo'}`, `If time runs out: ${canPass ? 'the pistol moves on' : 'it fires by itself'}`)}</p>
+      </section>`;
+  }
+
+  // Gledam tuđ potez (ili sopstveno „klik… klik…“): isti raspored u oba koraka, da scena ne skače.
+  const click = g.step === 'click';
+  const who = `${now?.avatar ?? ''} ${esc(now?.name ?? '?')}`;
+  const title = click ? (mine ? L('Klik… klik… 😬', 'Click… click… 😬') : L(`${who} okida… 😬`, `${who} pulls… 😬`)) : `${L('Na potezu', 'Up next')}: ${who}`;
+  // Ko je već dodao (ili je runda „bez dodavanja“) nema izbora — to se vidi i na TV-u (👉 uz ime).
+  const sub = click ? (mine ? '🤞 …' : L('klik… klik…', 'click… click…')) : canPass ? L('Bira: okine ili doda dalje 🤔', 'Choosing: pull or pass 🤔') : L('Mora da okine! 😬', 'Has to pull! 😬');
+  return `
+    <section class="tap-zone squirt-phone sq-on ${click ? 'click st-click' : 'st-turn'} ${mine ? 'mine' : ''}" data-fx="${esc(click ? `click-${g.turnKey}` : g.turnKey)}" ${tw}>
+      ${label}
+      ${ring}${dir}
+      <div class="sq-ph">${sceneOnline(g, players, cur, click ? 'click' : 'turn')}</div>
+      <h2>${title}</h2>
+      <p class="sq-line sq-sub">${sub}</p>
+      ${(click ? '' : timerPhone(g, local)) || '<div class="sq-notimer"></div>'}
+      <div class="sq-card">
+        ${chambersOnline(g)}
+        <p class="sq-line squirt-odds">${cap(odds(g))} 💦</p>
+        <p class="sq-line sq-stakes">${click ? cap(stakes(g)) : `${L('Ako okine', 'On a pull')}: ${stakes(g)}`}</p>
+      </div>
+      <p class="sq-line sq-news"><span>${news || (click ? '' : g.pulls === 0 ? L('Nova runda — pištolj je napunjen 💦', 'New round — the pistol is loaded 💦') : '')}</span></p>
+      ${guest}
+      ${mine ? '<div class="sq-noreact"></div>' : reactBar()}
+    </section>`;
+}
+
 export function renderPlayer(pc) {
   const g = pc.state.game;
   const { local, id } = pc;
   const players = pc.state.players;
   if (g.step === 'intro') return heroIntro(introPhone(meta, L('Dodati možeš samo jednom po rundi. Čekaj svoj red — tada biraš na telefonu.', 'You can pass only once per round. Wait for your turn — then pick on your phone.')), pistolArt());
+  if (pc.state.online) return renderOnline(pc); // bez TV-a: telefon crta celu scenu (renderOnline, gore)
   if (!g.order.includes(id)) return `<section class="tap-zone intro"><div class="huge">🍿</div><h2>${L('Igraš od sledeće igre', "You're in from the next game")}</h2>${reactBar(L('Navijaj:', 'Cheer:'))}</section>`;
   const tw = twistOf(g);
 
@@ -314,6 +441,7 @@ export function playerTap(pc, event) {
   const g = pc.state.game;
   if (!btn || btn.disabled || g.step !== 'turn' || current(g) !== pc.id || pc.local.sentKey === g.turnKey) return;
   pc.local.sentKey = g.turnKey;
+  pc.local.sentMove = btn.dataset.v;
   navigator.vibrate?.(btn.dataset.v === 'pull' ? 120 : 20);
   pc.send('squirt', { nonce: g.nonce, key: g.turnKey, move: btn.dataset.v });
   pc.render();

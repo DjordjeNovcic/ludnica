@@ -1381,3 +1381,99 @@ body.player .huge.pk-ph { position: relative; filter: none; line-height: 1; font
 .rps-winners { margin: 6px 0 4px; font-size: clamp(26px, calc(3.4 * var(--vw1, 1vw)), 54px); color: #ffe600; -webkit-text-stroke: 2px #111118; paint-order: stroke fill; text-shadow: 4px 4px 0 #111118; position: relative; z-index: 2; }
 .rps-list li.win .pts { color: #111118; }
 .tap-zone.rps-res .round-label { position: static; margin: 0 0 4px; }
+
+/* ---------- Šibice: online soba (bez TV-a) — otkrivanje na telefonu ---------- */
+/* Isti prizor kao na TV-u (.straws-reveal), ali uspravno i u merama telefona: 3–8 kolona mora da stane u širinu.
+   --colw = širina kolone, --hw = širina glave šibice (sve na šibici se meri njome), --sh = visina najduže šibice.
+   Telefon se crta iznova pri svakom stanju, pa animacije idu po satovima: --t (korak), --sw (ova zamena), --ft (kraj). */
+.straws-live {
+  --gap: clamp(3px, calc(30px / var(--n, 4)), 10px);
+  --colw: min(84px, calc((100 * var(--vw1, 1vw) - 20px - (var(--n, 4) - 1) * var(--gap)) / var(--n, 4)));
+  --hw: min(26px, calc(var(--colw) * .5));
+  --avs: clamp(18px, calc(var(--colw) * .5), 28px); --nms: clamp(10.5px, calc(var(--colw) * .26), 14px);
+  /* sve u koloni osim drveta: glava i plamen iznad, lik, ime i dužina ispod */
+  --colx: calc(var(--hw) * 2.5 + var(--avs) * 1.15 + var(--nms) * 2.5 + 8px);
+  --sh: clamp(80px, calc(100 * var(--dvh1, 1dvh) - 222px - var(--colx) - var(--ub, 0px) - var(--ul, 0px) - var(--us, 0px)), 240px);
+  background: transparent; gap: 6px; padding-left: 10px; padding-right: 10px; padding-bottom: 14px; overflow: hidden;
+}
+/* visina šibica = ono što ostane od ekrana: nalepnica preokreta (--ub), drugi red spiska zamena (--ul) i navijanje kod gledaoca (--us) uzimaju svoje */
+.straws-live:has(> .twist-badge) { --ub: 72px; }
+.straws-live:has(.sl-log span:nth-child(6)) { --ul: 28px; }
+.straws-live.spect { --us: 58px; }
+.straws-live .round-label { position: static; margin: 0 auto 2px; flex: none; }
+.straws-live .twist-badge { margin: 0 auto; flex: none; }
+.straws-live .sl-title { margin: 0; font-size: 24px; line-height: 1.15; max-width: 100%; }
+/* ko sa kim baš sad menja: žuta nalepnica „iskoči“ jednom po zameni */
+.straws-live .sl-now { box-sizing: border-box; margin: 0; height: 32px; max-width: 100%; display: flex; align-items: center; justify-content: center; gap: 7px; font-weight: 800; font-size: 16px; white-space: nowrap; flex: none; }
+.straws-live .sl-now.on { background: #ffe600; color: #111118; border: 3px solid #111118; border-radius: 10px; padding: 0 10px; box-shadow: 3px 3px 0 #111118; animation: rps-beat .35s cubic-bezier(.2, 1.6, .4, 1) var(--sw, 0ms) backwards; }
+.straws-live .sl-now span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* red šibica: iznad drveta ostaje mesto za glavu i plamen (≈ 2,5 × --hw) */
+.straws-live .sl-row { flex: none; flex-wrap: nowrap; gap: var(--gap); margin: 0; padding-top: calc(var(--hw) * 2.5); }
+.straws-live .sl-col { position: relative; flex: none; width: var(--colw); gap: 1px; padding-bottom: 3px; animation: none; }
+.straws-live .sl-col > span, .straws-live .sl-col > small, .straws-live .sl-col > .pts { position: relative; }
+.straws-live .sl-col.me::before { content: ''; position: absolute; inset: calc(var(--hw) * -2.5) 0 0; border-radius: 10px; background: rgba(255, 255, 255, .13); outline: 2px dashed rgba(255, 255, 255, .7); outline-offset: -1px; }
+.straws-live .stick { height: var(--sh); width: calc(var(--hw) + 8px); clip-path: inset(-150px -100vw 0 -100vw); }
+.straws-live .stick-in > * { flex: none; }
+.straws-live .stick-body { width: calc(var(--hw) * .63); border-width: 0 3px 3px; }
+.straws-live .stick-head { width: var(--hw); height: calc(var(--hw) * 1.33); margin-bottom: calc(var(--hw) * -.26); border-width: 3px; }
+.straws-live .stick-flame { width: calc(var(--hw) * 1.33); height: calc(var(--hw) * 1.85); margin-bottom: calc(var(--hw) * -.48); }
+.straws-live .stick-smoke { transform: scale(.7); }
+.straws-live .stick-in { animation: sl-rise .6s cubic-bezier(.3, 1.3, .5, 1) calc(var(--t, 0ms) + var(--i, 0) * 70ms + 150ms) backwards; }
+@keyframes sl-rise { from { transform: translateY(calc(100% + var(--hw) * 2.6)); } }
+.straws-live .sl-av { font-size: var(--avs); line-height: 1.15; }
+.straws-live .sl-name { box-sizing: border-box; max-width: 100%; padding: 0 3px; border-radius: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--nms); line-height: 1.3; }
+.straws-live .sl-cm { font-size: min(13px, var(--nms)); font-weight: 700; line-height: 1.2; white-space: nowrap; opacity: .85; }
+.straws-live .sl-cm i { font-style: normal; }
+.straws-live.many .sl-cm i { display: none; }
+.straws-live .sl-col .pts { font-size: calc(var(--nms) * 1.25); line-height: 1; }
+/* zamena: šibica doleti u luku iz kolone onog drugog (--dx kolona daleko); sat --sw → odigra se jednom po zameni */
+.straws-live .sl-col.swapping .sl-name { background: #ffe600; color: #111118; }
+.straws-live .stick.fly-a, .straws-live .stick.fly-b { clip-path: none; z-index: 4; --shift: calc(var(--dx, 0) * (var(--colw) + var(--gap))); }
+.straws-live .stick.fly-a { animation: sl-arc-a .85s cubic-bezier(.4, 0, .3, 1) var(--sw, 0ms) backwards; }
+.straws-live .stick.fly-b { animation: sl-arc-b .85s cubic-bezier(.4, 0, .3, 1) var(--sw, 0ms) backwards; }
+@keyframes sl-arc-a { 0% { transform: translateX(var(--shift)); } 50% { transform: translate(calc(var(--shift) * .5), calc(var(--sh) * -.3)) rotate(clamp(-36deg, calc(var(--dx, 0) * -12deg), 36deg)); } 85% { transform: translateY(4px) scale(1.05, .95); } }
+@keyframes sl-arc-b { 0% { transform: translateX(var(--shift)); } 50% { transform: translate(calc(var(--shift) * .5), calc(var(--sh) * .16)) rotate(clamp(-36deg, calc(var(--dx, 0) * 12deg), 36deg)) scale(.9); } 85% { transform: translateY(-4px); } }
+/* 🃏 džoker stoji uz glavu SVOJE šibice (--p = njena dužina u %); posle zamene „uleti“ u novu kolonu */
+.straws-live .stick-joker { top: calc(var(--sh) * (100 - var(--p, 100)) / 100 - var(--hw) * 2.15); margin-left: calc(var(--hw) * .3); width: calc(var(--hw) * .95); height: calc(var(--hw) * 1.28);
+  animation: joker-in .6s cubic-bezier(.2, 1.6, .4, 1) calc(var(--t, 0ms) + 1.1s) backwards, joker-flip 2.4s ease-in-out calc(var(--t, 0ms) + 1.7s) infinite; }
+.straws-live .stick-joker.moved { animation-delay: calc(var(--sw, 0ms) + .55s), calc(var(--t, 0ms) + 1.7s); }
+/* sve zamene redom (samo likovi): odigrane su pune, sadašnja žuta */
+.straws-live .sl-log { flex: none; margin: 2px 0 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 6px; font-size: 13px; font-weight: 800; }
+.straws-live .sl-log span { padding: 1px 5px; border-radius: 8px; background: rgba(255, 255, 255, .12); white-space: nowrap; opacity: .45; }
+.straws-live .sl-log span.done { opacity: 1; }
+.straws-live .sl-log span.now { background: #ffe600; color: #111118; }
+.straws-live .sl-mine { flex: none; margin: 2px 0 0; font-size: 15px; font-weight: 700; max-width: 100%; }
+.straws-live .sl-mine b { white-space: nowrap; }
+/* gledalac: navijanje u jednom redu */
+.straws-live .react-bar { flex: none; margin-top: 4px; gap: 3px; }
+.straws-live .react-bar > div { gap: 6px; }
+.straws-live .react-btn { width: 44px; height: 44px; font-size: 24px; }
+/* kraj: red ostaje, sabijen u prostor iznad spiska „posle runde“ (--rt); pobednik bukne, gubitnik dogori */
+.straws-live.sl-done { --sh: clamp(44px, calc(100 * var(--dvh1, 1dvh) - var(--rt, 0px) - 158px - var(--colx) - var(--hw) * 1.2 - var(--ub, 0px) - var(--us, 0px)), 200px); }
+.straws-live.sl-done:has(> .twist-badge) { --ub: 44px; }
+.straws-live.sl-done.spect { --us: 64px; }
+.straws-live.sl-done .twist-badge small { display: none; }
+/* ko vodi sobu ima ⏭ u uglu: dok otkrivanje traje naslov je daleko ispod dugmeta (iznad njega je „Runda“), pa mu ne treba
+   uvlačenje iz style.css; na kraju je naslov na vrhu — ostaje uvučen, i malo sitniji da i najduži stane u dva reda */
+.straws-live:not(.sl-done):has(~ .skip-btn) > h2:first-of-type, .straws-live:not(.sl-done):has(~ .skip-confirm) > h2:first-of-type { padding-left: 0; padding-right: 0; }
+.straws-live.sl-done:has(~ .skip-btn) .sl-title, .straws-live.sl-done:has(~ .skip-confirm) .sl-title { font-size: 21px; }
+.straws-live.sl-done .sl-row { padding-top: calc(var(--hw) * 3.7); } /* + mesto za plamen pobednika */
+.straws-live.sl-done .sl-col.me::before { top: calc(var(--hw) * -3.7); }
+.straws-live.sl-done .sl-col.long .stick-flame { animation-name: sl-flame-big; }
+@keyframes sl-flame-big { from { transform: scale(1); } to { transform: scale(1.7); } }
+.straws-live.sl-done .sl-col.long .sl-name { background: #ffe600; color: #111118; }
+.straws-live.sl-done .sl-col .pts { animation: pts-pop .5s cubic-bezier(.2, 1.6, .4, 1) calc(var(--ft, 0ms) + var(--i, 0) * 60ms + 400ms) backwards; }
+.straws-live.sl-done .sl-mine { display: flex; align-items: center; justify-content: center; gap: 12px; margin: 0; }
+.straws-live.sl-done .pts-big { margin: 0; line-height: 1.1; animation: pts-pop .55s cubic-bezier(.2, 1.6, .4, 1) calc(var(--ft, 0ms) + 380ms) backwards; }
+/* nizak telefon: iznad spiska „posle runde“ nema mesta za nalepnicu preokreta i „Navijaj:“ — pravilo runde je već u naslovu;
+   šibice su tu kratke, pa su i tanje (manja glava i plamen ostavljaju više mesta drvetu) */
+@media (max-height: 720px) {
+  .straws-live.sl-done { --hw: min(19px, calc(var(--colw) * .5)); --avs: clamp(18px, calc(var(--colw) * .5), 22px); --nms: clamp(10.5px, calc(var(--colw) * .26), 12px); }
+  .straws-live.sl-done .twist-badge, .straws-live.sl-done .react-bar > .muted { display: none; }
+  .straws-live.sl-done:has(> .twist-badge) { --ub: 0px; }
+  .straws-live.sl-done.spect { --us: 16px; }
+  .straws-live.sl-done .sl-title { font-size: 21px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .straws-live .stick, .straws-live .stick-in, .straws-live .stick-joker, .straws-live .sl-now, .straws-live .pts, .straws-live .pts-big { animation: none !important; }
+}
