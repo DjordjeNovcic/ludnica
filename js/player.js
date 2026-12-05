@@ -275,7 +275,7 @@ export function startPlayer(app, code, { creator = false, solo = false } = {}) {
     if (action === 'copy') copyLink();
     if (action === 'qr') { local.qrBig = !local.qrBig; render(); }
     if (action === 'resume') net.send('resume');
-    if (action === 'board') { boardAlways = !boardAlways; store.set('ludnica:board', boardAlways ? 'open' : 'auto'); render(); requestAnimationFrame(() => { if (board != null) updateBoard(board); }); }
+    if (action === 'board') { boardOpenFor = boardAlways() ? null : (state?.game?.nonce ?? state?.gameId ?? null); render(); }
     if (action === 'share-card') shareCard(state, id).catch(() => {});
     if (action === 'kick-ask') { local.kickAsk = target.dataset.id; render(); }
     if (action === 'kick-no') { local.kickAsk = null; render(); }
@@ -365,7 +365,8 @@ export function startPlayer(app, code, { creator = false, solo = false } = {}) {
       local.endAsk = false;
       const html = GAMES[state.gameId].renderPlayer(pc);
       if (html === null) { // igra traži da ekran ostane kakav jeste (npr. dok se crta)
-        document.body.className = `player in-game ${state.online ? 'online' : ''}`;
+        document.body.className = `player in-game ${state.online ? 'online' : ''} ${boardHidden() ? 'board-hidden' : ''} ${hasBar() ? 'has-bar' : ''}`;
+        boardShown(!!state.online && !boardHidden());
         return undefined;
       }
       // Igre koje se igraju pričanjem (Uljez): u online sobi dugmad za glas ostaju i tokom igre.
@@ -407,14 +408,19 @@ export function startPlayer(app, code, { creator = false, solo = false } = {}) {
   // Osvežavanje ekrana ne sme da „pojede“ polje u koje neko upravo kuca.
   // Tabla se ne prikazuje u sobi, ni dok se čitaju pravila (tada su pravila jednom, preko celog telefona).
   // U igri se tabla gore prikazuje samo kad je stvarno potrebna (otkrivanje rezultata, simboli u Memoriji,
-  // zadaci u Saboteru, dvoboj za one koji gledaju) — sve ostalo je već na telefonu. Dugme 📺 je otvara uvek.
+  // zadaci u Saboteru, dvoboj za one koji gledaju) — sve ostalo je već na telefonu. Dugme 📺 je otvara za tekuću igru.
   const BOARD_STEPS = /^(reveal|result|pop|boom|splash|winner|show|tasks|standoff|pair|teams|wait-board)$/;
-  let boardAlways = store.get('ludnica:board') === 'open';
+  const RESULT_STEPS = /^(reveal|result|pop|boom|splash|winner)$/; // objava rezultata runde
+  // Dugme 📺 otvara tablu samo za igru koja traje — sledeća igra opet kreće bez table
+  // (ranije se izbor pamtio zauvek, pa je tabla posle jednog dodira ostajala stalno otvorena).
+  const boardForce = new URLSearchParams(location.search).get('board') === 'open'; // za probe
+  let boardOpenFor = null;
+  const boardAlways = () => boardForce || (boardOpenFor != null && boardOpenFor === (state?.game?.nonce ?? state?.gameId));
   const boardHidden = () => {
     if (state?.phase === 'lobby') return true;
     if (state?.phase !== 'game') return false;
     if (state.game?.step === 'intro') return true;
-    if (!state.online || boardAlways) return false;
+    if (!state.online || boardAlways()) return false;
     // Igra može sama da kaže kad joj treba tabla (boardSteps) — npr. kad telefon već pokazuje ceo rezultat.
     const steps = GAMES[state.gameId]?.boardSteps ?? BOARD_STEPS;
     return !steps.test(String(state.game?.step ?? ''));
@@ -426,7 +432,7 @@ export function startPlayer(app, code, { creator = false, solo = false } = {}) {
     const step = String(state.game?.step ?? '');
     const nonce = state.game?.nonce ?? state.gameId;
     const scores = Object.fromEntries(state.players.map((p) => [p.id, p.score ?? 0]));
-    if (!BOARD_STEPS.test(step)) { local.scoreBase = { nonce, scores }; return ''; }
+    if (!RESULT_STEPS.test(step)) { local.scoreBase = { nonce, scores }; return ''; }
     const base = local.scoreBase?.nonce === nonce ? local.scoreBase.scores : {};
     const rows = state.players.filter((p) => p.connected || p.score).sort((a, b) => (b.score ?? 0) - (a.score ?? 0));
     if (rows.length < 2) return '';
@@ -442,12 +448,14 @@ export function startPlayer(app, code, { creator = false, solo = false } = {}) {
   }
 
   // Dugme za tablu (samo online, u igri, kad nije uvodni ekran).
-  const boardToggle = () => (state?.online && state.phase === 'game' && state.game?.step !== 'intro'
-    ? `<button class="board-toggle ${boardAlways ? 'on' : ''}" data-action="board" aria-pressed="${boardAlways}">📺 ${boardAlways ? L('Sakrij tablu', 'Hide board') : L('Tabla', 'Board')}</button>` : '');
+  const hasBar = () => !!state?.online && state.phase === 'game' && state.game?.step !== 'intro';
+  const boardToggle = () => (hasBar()
+    ? `<button class="board-toggle ${boardAlways() ? 'on' : ''}" data-action="board" aria-pressed="${boardAlways()}">📺 ${boardAlways() ? L('Sakrij tablu', 'Hide board') : L('Tabla', 'Board')}</button>` : '');
 
   function show(html, mode = '') {
-    document.body.className = `player ${mode} ${state?.online && joined ? 'online' : ''} ${boardHidden() ? 'board-hidden' : ''}`;
-    setBoardTall(!!state?.online && joined && !boardHidden() && (state.phase === 'final' || (state.phase === 'game' && TALL_STEPS.test(String(state.game?.step ?? '')))));
+    // has-bar: traka za dugmad 📺 i ⏭ — sadržaj igre počinje ispod nje, da dugmad ne stoje preko teksta.
+    document.body.className = `player ${mode} ${state?.online && joined ? 'online' : ''} ${boardHidden() ? 'board-hidden' : ''} ${joined && mode === 'in-game' && hasBar() ? 'has-bar' : ''}`;
+    boardShown(!!state?.online && joined && !boardHidden());
     const focused = document.activeElement?.name;
     stampFx(html);
     app.innerHTML = html;
@@ -875,18 +883,19 @@ export function startPlayer(app, code, { creator = false, solo = false } = {}) {
     render();
   }
 
-  // Tabla: ono što bi bilo na TV-u, umanjeno na vrh telefona. Iframe je „mali TV“ (854×480),
-  // da tekst posle skaliranja na širinu telefona ostane čitljiv.
+  // Tabla: ono što bi bilo na TV-u, na vrhu telefona. Iframe je „mali TV“ (854×480) i raspored je
+  // uvek isti kao na TV-u; telefon iz njega prikaže samo deo u kom je sadržaj („isečak“), uvećan
+  // na širinu telefona. Tako tabla zauzme tačno onoliko mesta koliko joj treba i lepo se čita.
   const BOARD_W = 854;
   const BOARD_H = 480;
-  // Za objavu rezultata (i između igara) tabla je viša — više mesta za spisak i krupnije se čita.
-  const BOARD_H_TALL = 760;
-  const TALL_STEPS = /^(reveal|result|pop|boom|splash|winner)$/;
-  let boardH = BOARD_H;
+  const BOARD_MAX_SCALE = 0.86; // krupnije od ovoga nema smisla (slova bi bila veća nego na telefonu)
+  const FULL_BOX = { top: 0, h: BOARD_H, half: BOARD_W / 2 };
+  let boardBox = FULL_BOX; // deo table koji se vidi (u merama table)
   let fitWrap = () => {};
   let boardFrame = null;
   let boardReady = false;
   let boardPending = null;
+  let boardVisible = false;
 
   function ensureBoard() {
     if (boardFrame) return;
@@ -899,8 +908,10 @@ export function startPlayer(app, code, { creator = false, solo = false } = {}) {
     // Tabla je samo HTML i CSS — bez skripti (allow-same-origin: da je telefon može da menja i da učita CSS).
     boardFrame.setAttribute('sandbox', 'allow-same-origin');
     boardFrame.tabIndex = -1;
+    boardFrame.style.width = `${BOARD_W}px`;
     const links = ['style', 'art', 'games-a', 'games-b1', 'games-b2', 'games-c'].map((f) => `<link rel="stylesheet" href="${new URL(`css/${f}.css`, location.href).href}">`).join('');
-    boardFrame.srcdoc = `<!doctype html><html lang="${getLang()}" class="${window.CSS?.registerProperty ? 'has-prop' : ''}"><head><meta charset="utf-8">${links}</head><body class="host board-body"><main id="app"></main></body></html>`;
+    // Mere „po visini ekrana“ su zakucane na TV od 480 — raspored ne zavisi od toga koliko je okvir visok.
+    boardFrame.srcdoc = `<!doctype html><html lang="${getLang()}" class="${window.CSS?.registerProperty ? 'has-prop' : ''}" style="--vh1:${BOARD_H / 100}px;--dvh1:${BOARD_H / 100}px;--c1h:${BOARD_H / 100}px"><head><meta charset="utf-8">${links}</head><body class="host board-body"><main id="app"></main></body></html>`;
     boardFrame.addEventListener('load', () => {
       boardReady = true;
       if (boardPending != null) updateBoard(boardPending);
@@ -908,13 +919,19 @@ export function startPlayer(app, code, { creator = false, solo = false } = {}) {
     wrap.append(boardFrame);
     document.body.prepend(wrap);
     const fit = () => {
-      // Visoka tabla ne sme da pojede više od ~45 % ekrana (dole ostaje tvoj rezultat).
-      const scale = Math.min(Math.min(window.innerWidth, 720) / BOARD_W, (window.innerHeight * 0.45) / boardH);
-      boardFrame.style.transform = `scale(${scale})`;
-      boardFrame.style.height = `${boardH}px`;
-      wrap.style.height = `${boardH * scale}px`;
-      wrap.style.width = `${BOARD_W * scale}px`;
-      document.documentElement.style.setProperty('--board-h', `${boardH * scale}px`);
+      const box = boardBox;
+      const width = Math.min(window.innerWidth, 720);
+      // Tabla ne sme da pojede više od ~45 % ekrana (dole ostaje tvoj deo).
+      const scale = Math.min(width / Math.min(BOARD_W, box.half * 2), BOARD_MAX_SCALE, (window.innerHeight * 0.45) / box.h);
+      const height = Math.round(box.h * scale);
+      boardFrame.style.height = `${Math.max(BOARD_H, Math.ceil(box.top + box.h))}px`;
+      boardFrame.style.transform = `translate(${(width / 2 - (BOARD_W / 2) * scale).toFixed(1)}px, ${(-box.top * scale).toFixed(1)}px) scale(${scale.toFixed(4)})`;
+      // Okvir table ima donju ivicu (5 px) i senku (6 px): ivica ne sme preko sadržaja table, a senka preko telefona.
+      wrap.style.height = `${height + 5}px`;
+      wrap.style.width = `${width}px`;
+      document.documentElement.style.setProperty('--board-h', `${height + 11}px`);
+      const inner = boardFrame.contentDocument?.documentElement;
+      if (inner) { inner.style.setProperty('--crop-top', `${Math.round(box.top)}px`); inner.style.setProperty('--crop-h', `${Math.round(box.h)}px`); }
     };
     fitWrap = fit;
     fit();
@@ -922,23 +939,20 @@ export function startPlayer(app, code, { creator = false, solo = false } = {}) {
     keepAwake();
   }
 
-  function setBoardTall(tall) {
-    const h = tall ? BOARD_H_TALL : BOARD_H;
-    if (h === boardH) return;
-    boardH = h;
-    fitWrap();
-    const root = boardFrame?.contentDocument?.getElementById('app');
-    if (root) {
-      root.style.minHeight = `${boardH}px`;
-      fitBoard(root);
-      clearTimeout(fitLater);
-      fitLater = setTimeout(() => fitBoard(root), 500);
+  // Tabla je upravo postala vidljiva (ili sakrivena): dok je sakrivena ne može da se meri.
+  function boardShown(visible) {
+    if (visible && !boardVisible) {
+      const root = boardFrame?.contentDocument?.getElementById('app');
+      if (root && boardReady) fitBoard(root, true);
     }
+    boardVisible = visible;
   }
 
   let lastBoard = null;
   let fitKey = null;
-  let fitLater = null; // još jednom posle animacija ulaska
+  let fitLater = null; // još jednom malo kasnije (slova i slike koje se tek učitaju)
+  let fitSoon = null;
+  let fitAt = 0;
   function updateBoard(html) {
     ensureBoard();
     if (!boardReady) { boardPending = html; return; }
@@ -949,55 +963,98 @@ export function startPlayer(app, code, { creator = false, solo = false } = {}) {
     if (root && html != null && html !== lastBoard) {
       lastBoard = html;
       morph(root, html);
-      // Merenje je skupo (svaki element) — samo kad se promeni ekran table (scena), ne pri svakom stanju.
       const key = root.querySelector('.stage')?.dataset.key ?? '';
+      const now = performance.now();
       if (key !== fitKey) {
+        // Nov ekran table (scena): isečak se određuje ispočetka.
         fitKey = key;
-        fitBoard(root);
+        fitAt = now;
+        fitBoard(root, true);
         clearTimeout(fitLater);
-        fitLater = setTimeout(() => fitBoard(root), 500);
+        fitLater = setTimeout(() => fitBoard(root, false), 600);
+      } else if (now - fitAt > 200) {
+        // Isti ekran, nov sadržaj (npr. još jedan red u spisku): proveri odmah da li i dalje sve staje…
+        fitAt = now;
+        fitBoard(root, false);
+      } else if (!fitSoon) {
+        // …ali ne češće od pet puta u sekundi (merenje obilazi celu tablu).
+        fitSoon = setTimeout(() => { fitSoon = null; fitAt = performance.now(); fitBoard(root, false); }, 200);
       }
     }
   }
 
-  // Tabla je krupna da bi se čitala na telefonu; ako neki ekran igre ne stane po visini,
-  // samo taj ekran se malo umanji (umesto da bude odsečen).
-  function fitBoard(root) {
-    // Meri se stvarni sadržaj (od najvišeg do najnižeg i od najlevljeg do najdešnjeg elementa),
-    // jer sadržaj centriran u ekranu ume da „viri“. Ekran koji ne staje se umanji, a ekran sa
-    // malo sadržaja (npr. spisak od 3 igrača) se UVEĆA da se na telefonu lepo čita.
-    // Posle promene raspored se ponekad opet razvuče, pa se meri u nekoliko koraka.
-    const measure = () => {
-      let top = Infinity; let bottom = -Infinity; let left = Infinity; let right = -Infinity;
-      let cTop = Infinity; let cBottom = -Infinity;
-      const view = root.ownerDocument.defaultView;
-      root.querySelectorAll('*').forEach((el) => {
-        const r = el.getBoundingClientRect();
-        // Ukrasi i efekti (aria-hidden: čestice, praskovi, vatromet) ne smeju da menjaju veličinu table.
-        if (!r.width || !r.height || el.closest('[aria-hidden="true"]') || view.getComputedStyle(el).position === 'fixed') return;
-        top = Math.min(top, r.top); bottom = Math.max(bottom, r.bottom);
-        // Za uvećanje se gleda samo pravi sadržaj — pozadine i okviri preko cele table se ne računaju.
-        if (r.width >= BOARD_W * 0.9 || r.height >= boardH * 0.9) return;
-        cTop = Math.min(cTop, r.top); cBottom = Math.max(cBottom, r.bottom);
-        left = Math.min(left, r.left); right = Math.max(right, r.right);
-      });
-      if (top === Infinity || cTop === Infinity) return null;
-      return { h: Math.max(bottom, boardH) - Math.min(top, 0) + 6, ch: cBottom - cTop + 24, cw: right - left + 24 };
+  // Gde je na tabli sadržaj: tekst, crteži i sve što ima svoju pozadinu ili okvir. Efekti preko celog
+  // ekrana („fixed“), nevidljivo i pozadine se ne računaju. Meri se stanje POSLE animacija: one se na
+  // tren premotaju na kraj, pa vrate — isečak se ne pomera dok elementi uleću, a čestice koje na kraju
+  // nestanu (krhotine, varnice) ga ne šire. (aria-hidden se NE preskače: tako su označeni i crteži igara.)
+  function measureBoard(root) {
+    const doc = root.ownerDocument;
+    const view = doc.defaultView;
+    const seeked = [];
+    try {
+      for (const a of doc.getAnimations?.() ?? []) {
+        const end = a.effect?.getComputedTiming?.().endTime;
+        // Duge animacije su tajmeri (traka koja se prazni) — one ne menjaju raspored i ne diraju se.
+        if (!Number.isFinite(end) || end > 6000 || a.currentTime == null || a.playState === 'finished' || a.playState === 'idle') continue;
+        seeked.push([a, a.currentTime]);
+        a.currentTime = end;
+      }
+    } catch { /* stariji pregledač: meri se trenutno stanje */ }
+    let top = Infinity; let bottom = -Infinity; let left = Infinity; let right = -Infinity;
+    const add = (r) => {
+      if (r.width < 1 || r.height < 1 || r.right <= 0 || r.left >= BOARD_W || r.bottom <= 0) return;
+      top = Math.min(top, Math.max(0, r.top)); bottom = Math.max(bottom, r.bottom);
+      left = Math.min(left, Math.max(0, r.left)); right = Math.max(right, Math.min(BOARD_W, r.right));
     };
-    let zoom = 1;
-    root.style.zoom = '';
-    const first = measure();
-    // Uvećanje: samo do 1,6× i samo koliko dozvole širina i visina sadržaja.
-    if (first && first.h <= boardH + 1) {
-      const up = Math.min(1.6, boardH / first.ch, BOARD_W / first.cw) * 0.96;
-      if (up > 1.08) { zoom = up; root.style.zoom = zoom.toFixed(3); }
+    const clear = (c) => !c || c === 'transparent' || /,\s*0\)$/.test(c);
+    const paints = (cs) => !clear(cs.backgroundColor) || cs.backgroundImage !== 'none' || cs.boxShadow !== 'none'
+      || ['Top', 'Right', 'Bottom', 'Left'].some((k) => parseFloat(cs[`border${k}Width`]) > 0 && cs[`border${k}Style`] !== 'none' && !clear(cs[`border${k}Color`]));
+    const range = doc.createRange();
+    const walk = (el, hidden) => {
+      for (const node of el.childNodes) {
+        if (node.nodeType === 3) {
+          if (!hidden && node.nodeValue.trim()) { range.selectNodeContents(node); for (const r of range.getClientRects()) add(r); }
+          continue;
+        }
+        if (node.nodeType !== 1) continue;
+        const cs = view.getComputedStyle(node);
+        if (cs.display === 'none' || cs.position === 'fixed' || cs.opacity === '0') continue;
+        const hid = cs.visibility === 'hidden' || cs.visibility === 'collapse';
+        const tag = node.tagName.toLowerCase();
+        if (tag === 'svg' || tag === 'img' || tag === 'canvas') { if (!hid) add(node.getBoundingClientRect()); continue; }
+        if (!hid && paints(cs)) {
+          const r = node.getBoundingClientRect();
+          // Pozadina preko cele table nije sadržaj.
+          if (!(r.width >= BOARD_W * 0.9 && r.height >= BOARD_H * 0.9)) add(r);
+        }
+        walk(node, hid);
+      }
+    };
+    try { walk(root, false); } finally {
+      for (const [a, t] of seeked) { try { a.currentTime = t; } catch { /* animacija je u međuvremenu nestala */ } }
     }
-    for (let i = 0; i < 5; i++) {
-      const m = measure();
-      if (!m || m.h <= boardH + 1) break;
-      zoom = Math.max(0.5, zoom * (boardH / m.h) * 0.985);
-      root.style.zoom = zoom.toFixed(3);
-    }
+    if (top === Infinity) return null;
+    const padX = 16; const padTop = 16; const padBottom = 16;
+    const y0 = Math.max(0, top - padTop);
+    return {
+      top: y0,
+      h: bottom + padBottom - y0,
+      // Levo i desno podjednako oko sredine table: sadržaj je na TV-u centriran, pa i efekti ostaju u sredini.
+      half: Math.min(BOARD_W / 2, Math.max(BOARD_W / 2 - left, right - BOARD_W / 2) + padX),
+    };
+  }
+
+  // Određuje isečak table. „fresh“ = nov ekran (uvek se primeni); inače samo ako sadržaj više ne staje
+  // u isečak ili se baš mnogo smanjio — da tabla ne poskakuje pri svakoj sitnoj promeni.
+  function fitBoard(root, fresh) {
+    if (!boardFrame || document.body.classList.contains('board-hidden')) return;
+    const box = measureBoard(root) ?? FULL_BOX;
+    const cur = boardBox;
+    const grows = box.top < cur.top - 4 || box.top + box.h > cur.top + cur.h + 4 || box.half > cur.half + 4;
+    const shrinks = box.h < cur.h * 0.75 || box.half < cur.half * 0.75;
+    if (!fresh && !grows && !shrinks) return;
+    boardBox = box;
+    fitWrap();
   }
 
   // Ekran ne sme da se ugasi usred igre (posebno kod onog ko vodi igru).

@@ -658,6 +658,10 @@ body.player.in-game { overscroll-behavior: none; }
 .board { width: 854px; height: 480px; border: 0; transform-origin: 0 0; pointer-events: none; display: block; }
 body.board-body { background: var(--bg); min-height: 480px; overflow: hidden; }
 body.board-body #app { padding: 12px 20px; min-height: 480px; }
+/* Na tabli telefona nema trake „Kreće!“ ni 3-2-1: tabla se dok traju pravila ne vidi, a brojanje ide na telefonu. */
+body.board-body .ready-strip, body.board-body .count321 { display: none; }
+/* Reakcije lete kroz deo table koji se vidi (isečak postavlja player.js). */
+body.board-body .reacts { inset: auto 0 auto 0; top: var(--crop-top, 0px); height: var(--crop-h, 100%); }
 body.player.online #app { padding-top: calc(var(--board-top, 0px) + 12px); }
 body.player.online.in-game #app { padding-top: var(--board-top, 0px); }
 body.player.online .tap-zone { height: calc(calc(100 * var(--dvh1, 1dvh)) - var(--board-top, 0px)); }
@@ -928,12 +932,12 @@ body.player.online.board-hidden #app { padding-top: 16px; }
 @media (hover: hover) { .skip-tv:hover { opacity: 1; } }
 body.board-body .skip-tv { display: none; }
 .skip-btn {
-  position: fixed; top: calc(var(--board-top, 0px) + 8px); right: 8px; z-index: 6;
+  position: fixed; top: calc(var(--board-end, 0px) + 6px); right: 8px; z-index: 6;
   width: 40px; height: 40px; border-radius: 50%; border: 2px solid var(--line);
   background: #00000055; color: var(--text); font-size: 18px; cursor: pointer;
 }
 .skip-confirm {
-  position: fixed; left: 12px; right: 12px; top: calc(var(--board-top, 0px) + 8px); z-index: 7;
+  position: fixed; left: 12px; right: 12px; top: calc(var(--board-end, 0px) + 6px); z-index: 7;
   display: flex; align-items: center; gap: 8px; justify-content: center; flex-wrap: wrap;
   background: var(--card); border: 2px solid var(--accent); border-radius: 18px; padding: 10px; font-weight: 800;
 }
@@ -1584,6 +1588,12 @@ body.player.online #app:has(.ready-bar) .tap-zone { padding-bottom: 130px; }
 .squirt-phone .squirt-cyl .cham { width: 24px; height: 24px; }
 .squirt-buttons { display: grid; gap: 10px; width: 100%; max-width: 420px; margin-top: 10px; }
 .squirt-buttons .btn[disabled] { opacity: .4; }
+/* Na dugmetu piše i šta ono donosi (prazno +2 · voda −3), da ne mora da se pamti iz pravila. */
+.squirt-buttons .btn { display: flex; flex-direction: column; align-items: center; gap: 3px; }
+.squirt-buttons .btn small { font-size: 14px; font-weight: 700; line-height: 1.2; }
+.squirt-buttons .btn small .pts { font-size: inherit; color: inherit; font-weight: 900; }
+.squirt-odds { margin: 2px 0; font-weight: 700; }
+.squirt-late { margin: 8px 0 0; }
 
 /* Tabla na telefonu (online): sitan tekst mora da ostane čitljiv posle umanjenja. */
 body.board-body .rules { font-size: 23px; line-height: 1.35; }
@@ -1800,13 +1810,16 @@ input::placeholder { color: #9aa0b5; }
 }
 
 /* --- vrh ekrana na telefonu (iPhone, instalirana aplikacija): ništa ne sme pod statusnu traku --- */
-:root { --safe-top: env(safe-area-inset-top, 0px); --board-top: calc(var(--board-h, 0px) + var(--safe-top)); }
+/* --board-end = donja ivica table; --board-top = odakle počinje sadržaj telefona (ispod table i trake sa dugmadima). */
+:root { --safe-top: env(safe-area-inset-top, 0px); --board-end: calc(var(--board-h, 0px) + var(--safe-top)); --board-top: var(--board-end); }
+body.player.has-bar { --bar: 52px; --board-top: calc(var(--board-end) + var(--bar)); }
 body.player #app, body.home #app { padding-top: calc(16px + var(--safe-top)); }
 body.player.in-game #app { padding-top: 0; }
 body.player:not(.online) .tap-zone { padding-top: calc(24px + var(--safe-top)); }
 body.player.online #app { padding-top: calc(var(--board-top) + 12px); }
 body.player.online.in-game #app { padding-top: var(--board-top); }
 body.player.online.board-hidden #app { padding-top: calc(16px + var(--safe-top)); }
+body.player.online.in-game.board-hidden #app { padding-top: var(--board-top); }
 .board-wrap { top: var(--safe-top); }
 /* žuta traka iza statusne trake, da tabla ne „visi“ u vazduhu */
 body.player.online:not(.board-hidden)::before { content: ""; position: fixed; top: 0; left: 0; right: 0; height: var(--safe-top); background: var(--ink); z-index: 6; }
@@ -1879,7 +1892,7 @@ body.board-body .fizz-glass { height: 170px; } body.board-body .potato-emoji { f
 
 /* --- UI/UX doterivanje --- */
 /* Dok se tabla ne prikazuje (soba, pravila), ekran koristi celu visinu i dugme ⏭ je u ćošku. */
-body.board-hidden { --board-top: var(--safe-top); }
+body.board-hidden { --board-end: var(--safe-top); --board-top: calc(var(--safe-top) + var(--bar, 0px)); }
 /* Pravila ne idu ispod dugmeta ⏭ */
 body.player .tap-zone.intro { padding-left: 20px; padding-right: 20px; }
 body.player.in-game .tap-zone.intro > p:first-of-type, body.player.in-game .tap-zone.intro > h2 { max-width: calc(100% - 8px); }
@@ -2029,7 +2042,7 @@ body.player .twist-badge small { font-size: 13px; }
 @media (prefers-reduced-motion: reduce) { .twist-badge { animation: none; } }
 
 /* 📺 Tabla na telefonu (online): sama se pojavi kad treba, a ovim dugmetom može uvek. */
-.board-toggle { position: fixed; left: 8px; top: calc(var(--board-top, 0px) + 8px); z-index: 6; font: 800 13px/1 system-ui, sans-serif; color: #111118; background: #fff; border: 3px solid #111118; border-radius: 999px; padding: 7px 11px; box-shadow: 3px 3px 0 #111118; cursor: pointer; }
+.board-toggle { position: fixed; left: 8px; top: calc(var(--board-end, 0px) + 10px); z-index: 6; font: 800 13px/1 system-ui, sans-serif; color: #111118; background: #fff; border: 3px solid #111118; border-radius: 999px; padding: 7px 11px; box-shadow: 3px 3px 0 #111118; cursor: pointer; }
 .board-toggle.on { background: #ffe600; }
 
 /* Efekti (krhotine, čekić, praskovi) smeju da izlete van ekrana — ali ekran nikad ne sme da „klizi“ u stranu. */
@@ -2157,7 +2170,7 @@ html.native-app .home-foot a { text-decoration: none; }
 .tonight-medals { font-size: 18px; }
 .tonight-medals b { margin-left: 6px; }
 .record-toast {
-  position: fixed; left: 50%; top: calc(var(--board-top, 0px) + 12px); transform: translateX(-50%) rotate(-2deg); z-index: 5; margin: 0; font-size: 14px; pointer-events: none;
+  position: fixed; left: 50%; top: calc(var(--board-top, 0px) + 8px); transform: translateX(-50%) rotate(-2deg); z-index: 5; margin: 0; font-size: 14px; pointer-events: none;
   background: #ffe600; color: #111118; border: 3px solid #111118; border-radius: 14px; padding: 4px 10px; font-weight: 800; white-space: nowrap; box-shadow: 3px 3px 0 #111118;
   animation: record-pop .5s var(--spring, ease-out) backwards; animation-delay: var(--since, 0ms);
 }
@@ -2172,3 +2185,21 @@ html.native-app .home-foot a { text-decoration: none; }
 
 /* Tabla na telefonu (online): dugmad sa TV-a tu ne rade — vođa ih ima na svom telefonu. */
 body.board-body .final .actions, body.board-body .wheel-actions, body.board-body .next-up .btn, body.board-body .next-up .end-ask { display: none; }
+
+/* --- telefon u online sobi: traka za dugmad, brojanje, tabla po meri sadržaja --- */
+/* Boja ekrana igre ide i iza trake sa dugmadima 📺 i ⏭ (sadržaj ostaje ispod trake). */
+body.player.online.has-bar .tap-zone { margin-top: calc(-1 * var(--bar)); padding-top: calc(24px + var(--bar)); height: calc(calc(100 * var(--dvh1, 1dvh)) - var(--board-end, 0px)); }
+/* 3-2-1 na telefonu ide preko pravila: na tren ih prekrije zavesa, da cifra ne stoji preko naslova. */
+body.player .count321::before { content: ""; position: absolute; inset: 0; z-index: -1; background: #0b1a52; opacity: 0; animation: count-veil calc(var(--step, 800ms) * 3) linear var(--since, 0ms) both; }
+@keyframes count-veil { 0% { opacity: 0; } 7% { opacity: .93; } 90% { opacity: .93; } 100% { opacity: 0; } }
+/* Medalja između igara „poskakuje“ — da ne zalazi pod donju ivicu table. */
+body.player.online .final-phone > .huge { margin-top: 18px; }
+/* Tabla na telefonu prikazuje samo deo u kom je sadržaj, uvećan na širinu telefona (player.js).
+   Zato su spiskovi na tabli uži nego na TV-u: isti redovi, a na telefonu ispadnu krupniji. */
+body.board-body .results:not(.many) { width: fit-content; min-width: min(540px, 100%); max-width: 100%; }
+/* Između igara: postolje i bodovi žurke stoje jedno uz drugo, bez praznine između.
+   „Sledeća igra“ i objašnjenje bodovanja su već na telefonu (ispod table). */
+body.board-body .final-split { display: flex; justify-content: center; align-items: flex-end; gap: 26px; width: auto; }
+body.board-body .final-split .podium { margin: 14px 0 0; }
+body.board-body .totals { min-width: 250px; }
+body.board-body .totals .muted.small, body.board-body .next-up { display: none; }

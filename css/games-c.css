@@ -582,6 +582,8 @@ body.player .mole-legend { font-size: 17px; }
 .mole-huge .mole-art { width: 1.9em; height: 1.9em; }
 .mole-huge .hammer-art { font-size: 1.8em; }
 .mole-huge .c2-burst { font-size: 1.5em; }
+/* Zlatna krtica ima „prasak“ oko sebe koji je veći od nje — naslov („1. mesto“) ide ispod praska, ne ispod krtice. */
+.tap-zone.result > .mole-huge.first { margin: .5em 0 .8em; }
 .mole-huge.ok .hammer-art { transform-origin: 82% 92%; animation: mole-hammer-idle .7s ease-in-out infinite alternate; }
 @keyframes mole-hammer-idle { from { transform: rotate(14deg); } to { transform: rotate(-22deg); } }
 @media (prefers-reduced-motion: reduce) {

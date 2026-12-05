@@ -917,7 +917,7 @@ export function startHost(app, { speed = 1, online = false, only = false, autore
         <div class="final-split">
           <div>${podiumHtml(ranked, 'score')}</div>
           <div class="totals">
-            <h2>${L('Žurka', 'Party')} <small>${L('igra', 'game')} ${party.pos ?? party.index + 1}/${party.of ?? party.queue.length}</small></h2>
+            <h2>${L('Žurka', 'Party')} <small>${L('posle igre', 'after game')} ${party.pos ?? party.index + 1}/${party.of ?? party.queue.length}</small></h2>
             <p class="muted small">${L('Za žurku: 1. mesto 10 · 2. 7 · 3. 5 · 4. 4 … · finale duplo', 'Party points: 1st 10 · 2nd 7 · 3rd 5 · 4th 4 … · final doubles')}</p>
             <ol>${totals.map((p, i) => `<li style="--i:${i}">${p.avatar} ${esc(p.name)} <b class="count-up" style="--from:${(p.total ?? 0) - (p.gain ?? 0)}; --to:${p.total ?? 0}"><span>${p.total ?? 0}</span></b>${p.gain ? `<em class="gain-fly">+${p.gain}</em>` : ''}</li>`).join('')}</ol>
           </div>
