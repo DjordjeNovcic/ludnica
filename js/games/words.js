@@ -395,6 +395,22 @@ function timer(total, left) {
   return `<div class="word-timer"><div style="animation-duration:${total}ms; animation-delay:${-(total - left)}ms"></div></div>`;
 }
 
+// Sitni tekstovi rezultata: red na TV-u i opis u spisku „posle runde“ na telefonu.
+const noWord = () => L('bez reči', 'no word');
+const wordsCount = (n) => `${n} ${L('reči', 'words')}`;
+// Online soba (bez TV-a): kratak opis uz svakog igrača u spisku „posle runde“ (vidi roundTable u player.js).
+export function roundNote(g, p) {
+  const r = g.result?.rows?.find((x) => x.id === p.id);
+  if (!r) return '';
+  if (!r.word) return noWord();
+  // Reč je iz rečnika i nikad duža od MAX_LETTERS slova, pa nema šta da se skraćuje.
+  const w = String(r.word).slice(0, MAX_LETTERS);
+  const word = L(`„${up(w)}“`, `“${up(w)}”`);
+  const cup = r.top ? '🏆 ' : '';
+  // „Kratke reči“: broji se koliko reči je ko našao; uz to ide najduža.
+  return g.result.short ? `${cup}${wordsCount(r.count ?? 0)} · ${word}` : `${cup}${word} (${w.length})`;
+}
+
 export function renderHost(ctx) {
   const g = ctx.state.game;
 
@@ -435,8 +451,8 @@ export function renderHost(ctx) {
               <li class="result-row ${r.word ? '' : 'is-out'} ${r.top ? 'is-top' : ''}" style="--i:${i}; --word-ms:${rowDelay + 200 + (r.word?.length ?? 0) * LETTER_MS}ms">
                 <span class="place">${r.val || '–'}</span>
                 <span class="avatar">${p?.avatar ?? '❔'}</span>
-                <span class="name">${esc(p?.name ?? '?')} ${r.top ? `<span class="tag-pill lion">🏆 +${LONGEST_BONUS}</span>` : ''}${r.letters ? `<small class="own-letters">${up(r.letters.join(''))}</small>` : ''}${short && r.count ? `<small class="own-letters">${r.count} ${L('reči', 'words')}</small>` : ''}</span>
-                <span class="${r.word ? 'ms word-found spell' : 'bad'}">${r.word ? spelled(r.word, rowDelay) : L('bez reči', 'no word')}</span>
+                <span class="name">${esc(p?.name ?? '?')} ${r.top ? `<span class="tag-pill lion">🏆 +${LONGEST_BONUS}</span>` : ''}${r.letters ? `<small class="own-letters">${up(r.letters.join(''))}</small>` : ''}${short && r.count ? `<small class="own-letters">${wordsCount(r.count)}</small>` : ''}</span>
+                <span class="${r.word ? 'ms word-found spell' : 'bad'}">${r.word ? spelled(r.word, rowDelay) : noWord()}</span>
                 <span class="pts ${r.pts ? 'plus' : ''}">+${r.pts}</span>
               </li>`;
           }).join('')}
@@ -499,7 +515,7 @@ export function renderPlayer(pc) {
     const i = rows.findIndex((x) => x.id === id);
     const r = rows[i];
     // Telefon otkriva tvoj rezultat kad i TV dođe do tvog reda.
-    const at = 250 + (Math.min(rows.length, 10) - Math.max(0, i) - 1) * 380;
+    const at = pc.state.online ? 0 : 250 + (Math.min(rows.length, 10) - Math.max(0, i) - 1) * 380;
     return `
       <section class="tap-zone result words-phone-result" style="--late:${at}ms">
         <div class="huge ${r?.top ? 'words-cup' : ''}">${r?.top ? `${sparks(12)}${cupArt()}` : r?.word ? '📖' : '🤐'}</div>

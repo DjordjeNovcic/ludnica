@@ -189,6 +189,8 @@ const taskShots = new Set();
 async function bombBot(page, stop, seen) {
   const ARROW = { '⬆️': 'up', '⬇️': 'down', '⬅️': 'left', '➡️': 'right' };
   const OPP = { up: 'down', down: 'up', left: 'right', right: 'left' };
+  // Kad bomba pukne usred klika, dugme nestane: bot ne sme da ga čeka 30 s (prespavao bi sledeću rundu).
+  page.setDefaultTimeout(1500);
   while (!stop()) {
     try {
       if (await page.locator('.bomb-holder-phone').count()) {
@@ -225,6 +227,7 @@ async function bombBot(page, stop, seen) {
     } catch { /* ekran se promenio */ }
     await page.waitForTimeout(100);
   }
+  page.setDefaultTimeout(30000);
 }
 
 // Dve bombe (5 igrača), samo u krug, vruć krompir.

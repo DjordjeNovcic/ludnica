@@ -250,6 +250,23 @@ const grid = (g) => `
 // Legenda: mali crteži i poeni. inline = ceo crtež (telefon); inače poziv na crteže iz moleDefs (TV).
 const legend = (g, inline = true) => `<p class="mole-legend">${KINDS.map((k) => `<span><i class="mole-ico">${inline ? moleArt(k) : moleUse(k)}</i> ${g.pts[k] > 0 ? '+' : ''}${g.pts[k]}</span>`).join('')}</p>`;
 
+// Zbir sa krtica: red na TV-u i opis u spisku „posle runde“ na telefonu.
+const tallyText = (g, id) => `${L('zbir', 'tally')} ${g.scores?.[id] ?? 0}`;
+const KIND_EMOJI = { mole: '🐹', gold: '⭐', bomb: '💣', clover: '🍀' };
+// Online soba (bez TV-a): kratak opis uz svakog igrača u spisku „posle runde“ (vidi roundTable u player.js).
+// Uz zbir ide i šta je sve udario/la (iz javnog rasporeda i spiska pogodaka): „zbir 14 · 🐹×9 ⭐×2 💣×1“.
+export function roundNote(g, p) {
+  if (!g.ids?.includes(p.id)) return '';
+  const n = {};
+  for (const i of g.hits?.[p.id] ?? []) {
+    const kind = g.schedule?.[i]?.[2];
+    if (kind) n[kind] = (n[kind] ?? 0) + 1;
+  }
+  const hits = KINDS.filter((k) => n[k]).map((k) => `${KIND_EMOJI[k]}×${n[k]}`).join(' ');
+  if (!hits && !g.scores?.[p.id]) return L('💤 nijedan pogodak', '💤 no hits');
+  return `${tallyText(g, p.id)}${hits ? ` · ${hits}` : ''}`;
+}
+
 export function renderHost(ctx) {
   const g = ctx.state.game;
   const players = ctx.state.players;
@@ -257,7 +274,7 @@ export function renderHost(ctx) {
   const label = `<div class="round-label">${L('Runda', 'Round')} ${g.round}/${g.rounds}</div>`;
   const rows = [...g.ids].sort((a, b) => g.scores[b] - g.scores[a]);
   const board = `<ol ${g.step === 'result' ? resultsAttrs(rows.length) : 'class="results"'}>${rows.map((id, i) => `
-    <li class="result-row" style="--i:${i}"><span class="place">${i + 1}</span><span class="avatar">${P(players, id)?.avatar ?? ''}</span><span class="name">${esc(P(players, id)?.name ?? '')}</span><span class="ms mole-tally" data-key="s${g.scores[id]}">${L('zbir', 'tally')} ${g.scores[id]}</span><span class="pts ${g.step === 'result' && g.gained?.[id] ? 'plus' : ''}">${g.step === 'result' ? `+${g.gained?.[id] ?? 0}` : ''}</span></li>`).join('')}</ol>`;
+    <li class="result-row" style="--i:${i}"><span class="place">${i + 1}</span><span class="avatar">${P(players, id)?.avatar ?? ''}</span><span class="name">${esc(P(players, id)?.name ?? '')}</span><span class="ms mole-tally" data-key="s${g.scores[id]}">${tallyText(g, id)}</span><span class="pts ${g.step === 'result' && g.gained?.[id] ? 'plus' : ''}">${g.step === 'result' ? `+${g.gained?.[id] ?? 0}` : ''}</span></li>`).join('')}</ol>`;
   const tw = twistOf(g);
   return `
     <section class="draw-live mole-live" data-twist="${g.twist}">
@@ -312,7 +329,7 @@ export function renderPlayer(pc) {
     return `
       <section class="tap-zone result">
         <div class="huge mole-huge ${rank === 1 ? 'first' : pts > 0 ? 'ok' : 'none'}">${rank === 1 ? `${comicBurst('', { cls: 'stay back' })}${moleArt('gold')}` : pts > 0 ? hammerArt() : moleArt('mole', { hit: true })}</div>
-        <h2>${L(`${rank}. mesto`, `${rank}${['st', 'nd', 'rd'][rank - 1] ?? 'th'} place`)}</h2>
+        <h2>${L(`${rank}. mesto u rundi`, `${rank}${['st', 'nd', 'rd'][rank - 1] ?? 'th'} place this round`)}</h2>
         <p class="muted">${L('Zbir sa krtica', 'Mole tally')}: ${g.scores[id] ?? 0}</p>
         <p class="pts-big">+${pts}</p>
       </section>`;

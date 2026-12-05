@@ -566,6 +566,8 @@
 .draw-got > * { grid-area: 1 / 1; }
 .draw-got .bx-stamp { --d: var(--ft, 0ms); }
 .draw-got .bx-sparks { --d: var(--ft, 0ms); }
+/* Online soba (bez TV-a): crtež na kraju runde staje u prostor iznad spiska „posle runde“ (mali telefon, puno igrača). */
+#app:has(.round-table) .draw-result .drawing.phone { width: min(calc(78 * var(--vw1, 1vw)), max(110px, calc(100 * var(--dvh1, 1dvh) - var(--rt, 0px) - 200px))); }
 .player .guess-phone.got .draw-paper { animation: soft-pop .5s ease-out var(--ft, 0ms) backwards; }
 .player .draw-result .draw-word { display: inline-block; background: #fff; color: #e01b1b; border: 4px solid #111118; border-radius: 12px; padding: 2px 14px; box-shadow: 4px 4px 0 #111118; -webkit-text-stroke: 0; text-shadow: none; transform: rotate(-2deg); animation: word-card-flip .6s cubic-bezier(.3, 1.4, .5, 1) calc(var(--t, 0ms) + 250ms) backwards; }
 @keyframes word-card-flip { 0% { transform: rotateX(90deg) scale(.6); opacity: 0; } 60% { transform: rotateX(-12deg) rotate(-2deg) scale(1.08); opacity: 1; } }
@@ -705,3 +707,31 @@ body.board-body .imp-lineup { font-size: 40px; }
 .ia-closest .target-art { height: 1.1em; }
 @media (prefers-reduced-motion: reduce) { .ia-imp .glass-art, .ia-words i, .ia-sheep .sheep-art:first-child, .ia-who .who-crown { animation: none; } }
 .canvas-wrap .tape.t1 { left: -8px; top: -4px; } .canvas-wrap .tape.t2 { right: -8px; top: -4px; }
+
+/* Saboter na telefonu u online sobi (bez TV-a): zadatak, sat, uzbune i ko je pogođen su na samom telefonu */
+.player .sab-stim { min-height: 0; margin: 6px 0 0; }
+.player .sab-stim > * { animation: pop .35s cubic-bezier(.2, 1.6, .4, 1) var(--since, 0ms) backwards; }
+.player .sab-stim i, .player .sab-stim span { animation: none; }
+.player .sab-stim .sab-word { font-size: clamp(34px, calc(11.5 * var(--vw1, 1vw)), 60px); line-height: 1.1; letter-spacing: 1px; max-width: 100%; }
+.player .sab-stim .sab-arrow .arr { font-size: 92px; }
+.player .sab-stim .sab-arrow b { font-size: 24px; margin-top: 0; }
+.player .sab-stim .sab-field { width: 100%; max-width: 420px; height: clamp(104px, calc(17 * var(--dvh1, 1dvh)), 150px); border-width: 3px; box-shadow: 4px 4px 0 #111118; }
+.player .sab-stim .sab-field .dot { width: 24px; }
+.player .sab-stim .sab-field .emo { font-size: 28px; }
+.player .sab-stim .sab-odd { font-size: clamp(26px, calc(8.4 * var(--vw1, 1vw)), 38px); gap: 2px 12px; padding: 6px 14px; border-width: 3px; box-shadow: 4px 4px 0 #111118; }
+.player .sab-stim .sab-cards { gap: 8px; }
+.player .sab-stim .sab-cards span { width: clamp(72px, calc(24 * var(--vw1, 1vw)), 100px); border-width: 3px; border-radius: 16px; box-shadow: 4px 4px 0 #111118; font-size: calc(var(--s, 1) * 36px); }
+.player .sab-phone .sab-timer { width: 100%; max-width: 420px; height: 8px; margin: 8px 0 10px; flex: none; }
+.player .sab-phone.solo-screen .sab-done { min-height: 170px; }
+.sab-news { margin: 8px 0 0; min-height: 1.5em; font-weight: 900; font-size: 15px; line-height: 1.2; padding: 4px 12px; border-radius: 12px; }
+.sab-news.alert { background: #ff2d2d; color: #fff; border: 3px solid #111118; box-shadow: 3px 3px 0 #111118; animation: sab-alert-in .5s cubic-bezier(.2, 1.6, .4, 1) var(--since, 0ms) backwards; }
+.sab-news.clue { background: #ffe600; color: #111118; border: 3px solid #111118; box-shadow: 3px 3px 0 #111118; }
+.sab-row { list-style: none; display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin: 8px 0 0; padding: 0; }
+.sab-row li { position: relative; display: grid; place-items: center; width: 38px; height: 38px; border-radius: 50%; background: #fff; border: 3px solid #111118; }
+.sab-row li .avatar { font-size: 22px; line-height: 1; }
+.sab-row li.hit { background: #ffd9d9; }
+.sab-row li.cleared { background: #ffe600; }
+.sab-row li i { position: absolute; right: -8px; bottom: -6px; font-style: normal; font-size: 17px; line-height: 1; }
+.sab-tally { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin: 6px 0 0; font-size: 26px; }
+.sab-tally span { background: #fff; color: #111118; border: 3px solid #111118; border-radius: 14px; padding: 4px 10px; box-shadow: 3px 3px 0 #111118; }
+.sab-tally b { font-size: 20px; }

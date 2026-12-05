@@ -53,19 +53,24 @@ export function makeSpin(players, custom, seq) {
 
 const short = (text) => (text.length > 26 ? `${text.slice(0, 24)}…` : text);
 
-export function renderWheelHost(wheel, player) {
-  const victim = player(wheel.victim);
+// Krug sa poljima (isti na TV-u i na telefonu).
+function wheelDisc(wheel, attrs = '') {
   const slice = 360 / SLICES;
   const gradient = wheel.items.map((_, i) => `${COLORS[i % COLORS.length]} ${i * slice}deg ${(i + 1) * slice}deg`).join(', ');
   const labels = wheel.items.map((text, i) => `
     <span class="slice-label" style="transform: rotate(${(i + 0.5) * slice}deg)"><span>${esc(short(text))}</span></span>`).join('');
   return `
+        <div class="wheel-pointer">▼</div>
+        <div class="wheel" ${attrs} style="background: conic-gradient(${gradient}); --angle:${wheel.angle}deg">${labels}</div>
+        <div class="wheel-hub" aria-hidden="true">🎡</div>`;
+}
+
+export function renderWheelHost(wheel, player) {
+  const victim = player(wheel.victim);
+  return `
     <section class="wheel-stage ${wheel.done ? 'done' : 'spinning'}">
       <h1>🎡 ${L('Točak kazne za', 'Forfeit wheel for')} ${victim?.avatar ?? ''} <b>${esc(victim?.name ?? '?')}</b></h1>
-      <div class="wheel-wrap">
-        <div class="wheel-pointer">▼</div>
-        <div class="wheel" id="wheel" data-seq="${wheel.seq}" data-angle="${wheel.angle}" style="background: conic-gradient(${gradient})">${labels}</div>
-        <div class="wheel-hub" aria-hidden="true">🎡</div>
+      <div class="wheel-wrap">${wheelDisc(wheel, `id="wheel" data-seq="${wheel.seq}" data-angle="${wheel.angle}"`)}
       </div>
       <div class="wheel-result ${wheel.done ? 'show' : ''}">${wheel.done ? esc(wheel.items[wheel.pick]) : L('Vrti se… 😱', 'Spinning… 😱')}</div>
     </section>`;
@@ -103,4 +108,19 @@ export function renderWheelPlayer(wheel, me, players) {
     <div class="huge wheel-face">${mine ? '😬' : '😈'}</div>
     <p class="muted">${mine ? L('Tvoja kazna:', 'Your forfeit:') : L(`Kazna za ${esc(victim?.name ?? '?')}:`, `Forfeit for ${esc(victim?.name ?? '?')}:`)}</p>
     <h2 class="penalty-text">${esc(wheel.items[wheel.pick])}</h2>`;
+}
+
+// Online soba (bez TV-a): točak se vrti na samom telefonu. Okretanje je CSS animacija vezana za „sat“ ekrana
+// (--t, vidi player.js), pa ponovno crtanje usred vrtenja nastavlja tamo gde je stalo.
+export function renderWheelOnline(wheel, me, players) {
+  const victim = players.find((p) => p.id === wheel.victim);
+  const mine = wheel.victim === me;
+  return `
+    <h2 class="wheel-title">🎡 ${mine ? L('Točak kazne za TEBE 😱', 'Forfeit wheel for YOU 😱') : `${L('Točak kazne za', 'Forfeit wheel for')} ${victim?.avatar ?? ''} ${esc(victim?.name ?? '?')}`}</h2>
+    <div class="wheel-wrap ${wheel.done ? 'done' : 'spinning'}">${wheelDisc(wheel)}
+    </div>
+    ${wheel.done
+      ? `<p class="muted">${mine ? L('Tvoja kazna:', 'Your forfeit:') : L(`Kazna za ${esc(victim?.name ?? '?')}:`, `Forfeit for ${esc(victim?.name ?? '?')}:`)}</p>
+         <h2 class="penalty-text">${esc(wheel.items[wheel.pick])}</h2>`
+      : `<p class="wheel-wait">${L('Vrti se… 😱', 'Spinning… 😱')}</p>`}`;
 }

@@ -262,6 +262,27 @@ function end(ctx) {
   ctx.after(4500, () => ctx.finish());
 }
 
+// Vreme sedanja („0,42 s“) — isto na TV-u i na telefonu.
+const secs = (ms) => `${(ms / 1000).toFixed(2).replace('.', L(',', '.'))} s`;
+const lastChair = (w) => `${w ? `${w.avatar} ${esc(w.name)}` : L('Niko', 'Nobody')} ${L('je poslednji na stolici!', 'has the last chair!')}`;
+const nobodySat = () => L('Niko nije seo — ponovo! 😴', 'Nobody sat — again! 😴');
+
+// Zašto je igrač ispao (kratko, za spisak „posle runde“).
+const outWhy = (o) => (o.why === 'early' ? `🙊 ${L('tapnuo/la prerano', 'tapped too early')}` : o.why === 'asleep' ? `😴 ${L('nije seo/la', 'didn’t sit')}` : `🐢 ${L('bez stolice', 'no chair')}`);
+// Online soba (bez TV-a): kratak opis uz svakog igrača u spisku „posle runde“ (vidi roundTable u player.js).
+// Ko je seo (i za koliko), ko je ostao bez stolice, a ko je ispao ranije (i u kojoj rundi).
+export function roundNote(g, p) {
+  if (!g.ids?.includes(p.id)) return '';
+  if (g.step === 'winner' && g.winner === p.id) return `🏆 ${L('poslednja stolica!', 'the last chair!')}`;
+  const now = g.step === 'result';
+  const t = now ? g.result?.times?.[p.id] : null;
+  const time = t != null ? ` · ${secs(t)}` : '';
+  const o = g.out?.find((x) => x.id === p.id);
+  if (o) return now && o.round === g.round ? `${outWhy(o)}${o.why === 'slow' ? time : ''}` : `${outWhy(o)} · ${L('runda', 'round')} ${o.round}`;
+  if (!now) return '';
+  return g.result?.chairs?.includes(p.id) ? `🪑 ${L('seo/la', 'sat down')}${time}` : `😴 ${L('nije seo/la', 'didn’t sit')}`;
+}
+
 export function renderHost(ctx) {
   const g = ctx.state.game;
   const players = ctx.state.players;
@@ -274,7 +295,7 @@ export function renderHost(ctx) {
     return `
       <section class="talk-live chairs-live">
         <div class="ch-stage win">${w ? throneArt(w.avatar, true) : chairArt()}</div>
-        <h1>${w ? `${w.avatar} ${esc(w.name)}` : L('Niko', 'Nobody')} ${L('je poslednji na stolici!', 'has the last chair!')}</h1>
+        <h1>${lastChair(w)}</h1>
         ${w ? `<p class="rules"><span class="pts plus">+${WIN_BONUS}</span> ${L('bonus za pobedu', 'winner bonus')}</p>` : ''}
         ${outList}
       </section>`;
@@ -283,13 +304,13 @@ export function renderHost(ctx) {
   const who = (id) => ({ id, avatar: P(players, id)?.avatar ?? '', name: esc(P(players, id)?.name ?? '') });
   if (g.step === 'result') {
     const r = g.result;
-    const time = (id) => (r.times[id] != null ? `${(r.times[id] / 1000).toFixed(2).replace('.', L(',', '.'))} s` : '');
+    const time = (id) => (r.times[id] != null ? secs(r.times[id]) : '');
     return `
       <section class="talk-live chairs-live ${r.losers.length ? 'lost' : ''}" data-twist="${g.twist}">${label}
         ${seatsArt({ chairs: g.chairs, sitters: r.chairs.map((id) => ({ ...who(id), time: time(id) })), losers: r.losers.map(who) })}
         ${r.losers.length
           ? `<h1 class="chairs-verdict">${r.losers.map((id) => `${P(players, id)?.avatar ?? ''} ${esc(P(players, id)?.name ?? '')}`).join(', ')} ${r.losers.length > 1 ? L('ostaju bez stolice!', 'have no chair!') : L('ostaje bez stolice!', 'has no chair!')}</h1>`
-          : `<h1 class="chairs-verdict">${L('Niko nije seo — ponovo! 😴', 'Nobody sat — again! 😴')}</h1>`}
+          : `<h1 class="chairs-verdict">${nobodySat()}</h1>`}
         ${outList}
       </section>`;
   }
@@ -334,7 +355,9 @@ export function renderPlayer(pc) {
   const mine = P(pc.state.players, id)?.avatar ?? '🙂';
   if (g.step === 'winner') {
     const me = g.winner === id;
-    return `<section class="tap-zone result"><div class="huge ch-ph">${me ? throneArt(mine, true) : chairArt()}</div><h2>${me ? L('Poslednja stolica je tvoja!', 'The last chair is yours!') : L('Kraj!', 'Game over!')}</h2>${me ? `<p class="pts-big">+${WIN_BONUS}</p>` : ''}</section>`;
+    // Online soba (bez TV-a): i ostali vide ko je pobedio.
+    const who = pc.state.online && !me ? `<p class="muted">🏆 ${lastChair(P(pc.state.players, g.winner))}</p>` : '';
+    return `<section class="tap-zone result"><div class="huge ch-ph">${me ? throneArt(mine, true) : chairArt()}</div><h2>${me ? L('Poslednja stolica je tvoja!', 'The last chair is yours!') : L('Kraj!', 'Game over!')}</h2>${who}${me ? `<p class="pts-big">+${WIN_BONUS}</p>` : ''}</section>`;
   }
   if (!playing) {
     const o = g.out.find((x) => x.id === id);
@@ -348,11 +371,13 @@ export function renderPlayer(pc) {
   if (g.step === 'result') {
     const r = g.result;
     const safe = r.chairs.includes(id);
+    // Niko nije seo → niko ne ispada, runda se ponavlja.
+    if (!safe && !r.losers?.length) return `<section class="tap-zone done"><div class="huge ch-ph">${chairArt()}</div><h2>${nobodySat()}</h2></section>`;
     return `
       <section class="tap-zone done ${safe ? 'ok' : 'out'}">
         <div class="huge ch-ph">${safe ? throneArt(mine) : fallArt(mine)}</div>
         <h2>${safe ? L('Sedeo/la si!', 'You got a chair!') : L('Bez stolice — ispadaš!', 'No chair — you are out!')}</h2>
-        ${safe && r.times[id] != null ? `<p class="muted">${(r.times[id] / 1000).toFixed(2).replace('.', L(',', '.'))} s</p><p class="pts-big">+1</p>` : ''}
+        ${safe && r.times[id] != null ? `<p class="muted">${secs(r.times[id])}</p><p class="pts-big">+1</p>` : ''}
       </section>`;
   }
 

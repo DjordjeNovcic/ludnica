@@ -344,6 +344,27 @@ function baa(ctx) {
   for (let i = 0; i < 9; i++) ctx.after(i * 50, () => ctx.sound('blip', { freq: (i % 2 ? 410 : 470) - i * 8 }));
 }
 
+// Tekst koji je upisao igrač, skraćen za spisak „posle runde“.
+const cut = (text, n = 40) => { const ch = [...String(text ?? '')]; return ch.length > n ? `${ch.slice(0, n - 1).join('').trimEnd()}…` : ch.join(''); };
+
+// Spisak „posle runde“ na telefonu čeka da prođe otkrivanje na ekranu (isto kašnjenje kao blok rezultata).
+export const roundDelay = (g) => g.result?.ms ?? 0;
+// Online soba (bez TV-a): na koga se još čeka — ko je završio vidi to pri dnu telefona (waitStrip u player.js).
+export const waitingFor = (g) => (g.step === 'write' ? g.ids.filter((id) => !g.answered.includes(id)) : null);
+// Online soba (bez TV-a): kratak opis uz svakog igrača u spisku „posle runde“ (vidi roundTable u player.js).
+// Isto što TV pokazuje po grupama: odgovor i koliko ih je tako odgovorilo („3×“); crna ovca dobija 🐑.
+export function roundNote(g, p) {
+  const r = g.result;
+  if (!r || !g.ids?.includes(p.id)) return '';
+  const mine = (r.groups ?? []).filter((grp) => grp.ids?.includes(p.id));
+  if (!mine.length) return `💤 ${L('bez odgovora', 'no answer')}`;
+  // „Dva odgovora“: oba staju u isti opis, pa su kraći.
+  const text = (grp) => esc(cut(grp.text, mine.length > 1 ? 18 : 40));
+  const sheep = r.sheep === p.id;
+  const list = mine.map((grp) => `${L(`„${text(grp)}“`, `“${text(grp)}”`)}${sheep ? '' : ` ${grp.ids.length}×`}`).join(' · ');
+  return sheep ? `🐑 ${L('crna ovca', 'black sheep')}: ${list}` : list;
+}
+
 export function renderHost(ctx) {
   const g = ctx.state.game;
   const players = ctx.state.players;
@@ -445,6 +466,7 @@ export function renderPlayer(pc) {
   // Rezultat na telefonu stiže tek kad ga TV otkrije.
   return `
     <section class="tap-zone result">
+${pc.state.online ? `<div class="b2-wait" aria-hidden="true" style="--late:${r?.ms ?? 0}ms; --since:${since(local, 'sheep-res', key)}"><i>🥁</i><span>${L('Brojimo odgovore…', 'Counting the answers…')}</span></div>` : ''}
       <div class="b2-late" style="--late:${r?.ms ?? 0}ms; --since:${since(local, 'sheep-res', key)}">
         <div class="huge ${sheep || pts >= 3 ? 'sheep-big' : ''}">${sheep ? `${sheepArt({ black: true, mood: 'sad' })}${burstWord(L('BEEE!', 'BAAA!'), 'white')}` : pts >= 3 ? `${sparks(12)}${sheepArt({ mood: 'happy' })}` : pts > 0 ? '👍' : pts < 0 ? '🙈' : '🤷'}</div>
         <h2>${title}</h2>

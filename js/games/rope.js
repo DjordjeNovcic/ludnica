@@ -384,6 +384,26 @@ function flush(pc, key) {
   pc.send('pull', { nonce: g.nonce, round: g.round, n });
 }
 
+// Online soba (bez table): ko je sa mnom, a ko protiv mene.
+function sidesView(g, players, team, me) {
+  const chip = (id) => { const p = players.find((x) => x.id === id); return `<span class="rs-p ${id === me ? 'me' : ''}"><span class="avatar">${p?.avatar ?? '❔'}</span>${esc(p?.name ?? '?')}</span>`; };
+  if (team === 'ffa') return `<div class="rope-sides"><div class="rs-row">${(g.teams.all ?? []).map(chip).join('')}</div></div>`;
+  const other = team === 'red' ? 'blue' : 'red';
+  return `
+    <div class="rope-sides">
+      <div class="rs-row ${team}"><b>${TEAMS[team].emoji} ${L('Tvoj tim', 'Your team')}</b>${g.teams[team].map(chip).join('')}</div>
+      <div class="rs-row ${other}"><b>${TEAMS[other].emoji} ${L('Protiv', 'Against')}</b>${g.teams[other].map(chip).join('')}</div>
+    </div>`;
+}
+
+// Tabela posle runde na telefonu (online soba): za koga je vukao i koliko.
+export function roundNote(g, p) {
+  const team = teamOf(g, p.id);
+  if (!team) return L('📣 navija', '📣 cheering');
+  const taps = g.taps?.[p.id] ?? 0;
+  return `${TEAMS[team]?.emoji ?? '🏁'} ${L(`${taps} tapova`, `${taps} taps`)}${g.result?.mvp === p.id ? ' 💪' : ''}`;
+}
+
 export function renderPlayer(pc) {
   const g = pc.state.game;
   const { local, id } = pc;
@@ -421,11 +441,12 @@ export function renderPlayer(pc) {
 
   if (g.step === 'teams') {
     return `
-      <section class="tap-zone rope-phone ${team} ready">
+      <section class="tap-zone rope-phone ${team} ready ${pc.state.online ? 'sided' : ''}">
         <div class="round-label">${L(`Runda ${g.round}/${g.rounds}`, `Round ${g.round}/${g.rounds}`)}</div>
         ${twistBadge(tw, true)}
-        <div class="huge">${t.emoji}</div>
-        <h2>${team === 'ffa' ? L('Svako za sebe!', 'Every one for themselves!') : L(`Ti si u timu ${t.name}!`, `You’re on Team ${t.name}!`)}</h2>
+        ${pc.state.online ? '' : `<div class="huge">${t.emoji}</div>`}
+        <h2>${pc.state.online ? `${t.emoji} ` : ''}${team === 'ffa' ? L('Svako za sebe!', 'Every one for themselves!') : L(`Ti si u timu ${t.name}!`, `You’re on Team ${t.name}!`)}</h2>
+        ${pc.state.online ? sidesView(g, pc.state.players, team, id) : ''}
         <p>${local.early === g.round ? L('⛔ Prerano! Kasniš na startu.', '⛔ Too early! You start late.') : L('Spremi oba palca — čekaj VUCI! 👍👍', 'Thumbs ready — wait for PULL! 👍👍')}</p>
         <div class="oars waiting">
           <button class="oar" data-rope="L" disabled>${L('LEVO', 'LEFT')}</button>

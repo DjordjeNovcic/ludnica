@@ -13,17 +13,18 @@ import { fakeShake, handlePerm, listenMotion, motion, onMotion, permButton, sens
 import { bottleArt, fizzleFx, gaugeArt, sprayFx } from '../art/fizz.js';
 import { burstWord, flash, heroIntro } from '../art/c1fx.js';
 
+// Pravila; u online sobi (bez TV-a) table nema — boca je na samom telefonu.
+const rulesText = (online = false) => L(
+  `<b>Mućkaj telefon</b> što jače možeš! ${online ? 'Raste ti' : 'Na tabli ti raste'} pritisak u boci — kome prvom <b>izleti čep</b>, dobija <b>+3</b>, drugi <b>+2</b>, treći <b>+1</b>. Drži telefon čvrsto! 😅`,
+  `<b>Shake your phone</b> as hard as you can! Your bottle builds pressure${online ? '' : ' on the board'} — first to <b>pop the cork</b> gets <b>+3</b>, second <b>+2</b>, third <b>+1</b>. Hold on tight! 😅`,
+);
+
 export const meta = {
   id: 'fizz',
   emoji: '🍾',
   blitz: true,
   get name() { return L('Šampanjac', 'Champagne'); },
-  get rules() {
-    return L(
-      '<b>Mućkaj telefon</b> što jače možeš! Na tabli ti raste pritisak u boci — kome prvom <b>izleti čep</b>, dobija <b>+3</b>, drugi <b>+2</b>, treći <b>+1</b>. Drži telefon čvrsto! 😅',
-      '<b>Shake your phone</b> as hard as you can! Your bottle builds pressure on the board — first to <b>pop the cork</b> gets <b>+3</b>, second <b>+2</b>, third <b>+1</b>. Hold on tight! 😅',
-    );
-  },
+  get rules() { return rulesText(); },
 };
 
 const ROUNDS = 3;
@@ -166,6 +167,21 @@ const pct = (g, id) => Math.min(100, Math.round(((g.n?.[id] ?? 0) / g.goal) * 10
 // Glavni ekran: da li je sad crveno (po vremenu od početka runde).
 const hostRed = (g) => g.step === 'shake' && g.red && g._startedAt != null && isRed(g, performance.now() - g._startedAt);
 
+// Vreme do čepa („3,42“ / “3.42”) i naslov kad čep nikome nije izleteo — isto na TV-u i na telefonu.
+const sec = (ms) => L((ms / 1000).toFixed(2).replace('.', ','), (ms / 1000).toFixed(2));
+const noPopText = () => L('Vreme! Niko nije izbacio čep 😮‍💨', 'Time! Nobody popped the cork 😮‍💨');
+
+// Online soba (bez TV-a): kratak opis uz svakog igrača u spisku „posle runde“ (vidi roundTable u player.js).
+// (\u00A0 = razmak koji se ne lomi, da „s“ ne ostane samo u drugom redu.)
+export function roundNote(g, p) {
+  if (!g.ids?.includes(p.id)) return '';
+  const ms = g.result?.times?.[p.id];
+  if (ms != null) return L(`🍾 čep izleteo za ${sec(ms)}\u00A0s`, `🍾 popped in ${sec(ms)}\u00A0s`);
+  if (!(g.goal > 0)) return '';
+  const v = pct(g, p.id); // koliko je boca ostala napumpana (na TV-u: nivo pene u boci)
+  return v > 0 ? L(`😮‍💨 ${v}% pritiska`, `😮‍💨 ${v}% pressure`) : L('💤 prazna boca', '💤 empty bottle');
+}
+
 export function renderHost(ctx) {
   const g = ctx.state.game;
   const players = ctx.state.players;
@@ -186,12 +202,12 @@ export function renderHost(ctx) {
           ${popped ? sprayFx(win) : done ? fizzleFx() : ''}${win ? burstWord(L('PUF!', 'POP!'), 'fz-word') : ''}
         </div>
         <b>${pl?.avatar ?? ''} ${esc(pl?.name ?? '')} <span class="fizz-how" title="${pl?.sensor === 'ok' ? L('mućka', 'shakes') : L('tapka', 'taps')}">${pl?.sensor === 'ok' ? '📳' : '👆'}</span></b>
-        ${done ? `<span class="pts ${g.result.gained[id] ? 'plus' : ''}">+${g.result.gained[id]}</span>${g.result.times?.[id] != null ? `<small>${L((g.result.times[id] / 1000).toFixed(2).replace('.', ','), (g.result.times[id] / 1000).toFixed(2))} s</small>` : ''}` : `<small>${hide ? '?' : `${v}%`}</small>`}
+        ${done ? `<span class="pts ${g.result.gained[id] ? 'plus' : ''}">+${g.result.gained[id]}</span>${g.result.times?.[id] != null ? `<small>${sec(g.result.times[id])} s</small>` : ''}` : `<small>${hide ? '?' : `${v}%`}</small>`}
       </div>`;
   }).join('');
   const w = P(players, g.winner);
   const red = hostRed(g);
-  const title = g.step === 'pop' ? (w ? `🍾 ${L('PUF!', 'POP!')} ${w.avatar} ${esc(w.name)}` : L('Vreme! Niko nije izbacio čep 😮‍💨', 'Time! Nobody popped the cork 😮‍💨'))
+  const title = g.step === 'pop' ? (w ? `🍾 ${L('PUF!', 'POP!')} ${w.avatar} ${esc(w.name)}` : noPopText())
     : g.step === 'ready' ? L('Spremi se… 🍾', 'Get ready… 🍾') : red ? L('🔴 STANI!', '🔴 STOP!') : g.red ? L('🟢 MUĆKAJ!', '🟢 SHAKE!') : L('MUĆKAJ! 🍾', 'SHAKE! 🍾');
   return `
     <section class="talk-live fizz-live ${g.step === 'ready' ? 'ready' : g.step} ${red ? 'red' : ''} ${g.step === 'pop' && w ? 'boom' : ''}" data-twist="${g.twist}">${label}
@@ -294,7 +310,7 @@ export function renderPlayer(pc) {
   const g = pc.state.game;
   const { local, id } = pc;
   if (g.step === 'intro') {
-    return heroIntro(introPhone(meta, L('Drži telefon čvrsto i mućkaj kao šejker!', 'Grip your phone and shake it like a cocktail shaker!')), `<span class="fz-hero" style="--p:.62">${bottleArt({ mood: 'nervous' })}</span>`)
+    return heroIntro(introPhone(pc.state.online ? { ...meta, rules: rulesText(true) } : meta, L('Drži telefon čvrsto i mućkaj kao šejker!', 'Grip your phone and shake it like a cocktail shaker!')), `<span class="fz-hero" style="--p:.62">${bottleArt({ mood: 'nervous' })}</span>`)
       .replace('</section>', `${permButton()}${sensorNote()}</section>`);
   }
   if (!g.ids.includes(id)) return `<section class="tap-zone intro"><div class="huge">🍿</div><h2>${L('Igraš od sledeće runde', "You're in from the next round")}</h2>${reactBar(L('Navijaj:', 'Cheer:'))}</section>`;
@@ -310,6 +326,7 @@ export function renderPlayer(pc) {
       <section class="tap-zone done fizz-done ${pts ? 'ok' : 'out'} ${me ? 'win' : ''}">
         <div class="huge fz-me ${popped ? 'popped' : 'flat'}" style="--p:${popped ? 1 : Math.min(1, (g.n?.[id] ?? 0) / g.goal).toFixed(2)}">${bottleArt({ avatar: mine, mood: popped ? 'happy' : 'sad' })}${popped ? sprayFx(me) : fizzleFx()}${me ? burstWord(L('PUF!', 'POP!'), 'fz-word') : ''}</div>
         <h2>${me ? L('Čep je izleteo!', 'The cork flew!') : L(`${g.result.ranked.indexOf(id) + 1}. mesto`, `Place #${g.result.ranked.indexOf(id) + 1}`)}</h2>
+        ${pc.state.online && !g.winner ? `<p class="muted">${noPopText()}</p>` : ''}
         <p class="pts-big">+${pts}</p>
       </section>`;
   }

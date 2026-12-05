@@ -29,9 +29,6 @@ const ANSWER_MS = 25000;
 const NORMAL = ['🍎', '🚗', '⭐', '🐶', '🎈', '🌙', '🔑', '🍕'];
 const TRAPS = ['🍎', '🍏', '🍅', '🍒', '🔴', '🟠', '🧡', '❤️'];
 
-// Online: niz se pokazuje na samom telefonu — tabla tek za objavu rezultata.
-export const boardSteps = /^reveal$/;
-
 export function start(ctx) {
   // _pad: raspored tastera je isti kroz celu igru (osim runde sa zamkama, koja ima svoje simbole).
   ctx.state.game = { id: 'memory', nonce: Math.random().toString(36).slice(2, 7), round: 0, rounds: LENGTHS.length, step: 'intro', _pad: shuffle(NORMAL), _trapPad: shuffle(TRAPS) };
@@ -72,7 +69,7 @@ function askRound(ctx, round) {
 export function onMessage(ctx, from, type, payload) {
   const g = ctx.state.game;
   if (type !== 'seq' || g.step !== 'answer' || payload?.nonce !== g.nonce || payload.round !== g.round || !g.ids.includes(from) || Object.hasOwn(g._answers, from)) return;
-  // Samo simboli ove runde (bilo šta drugo bi se iscrtalo na tabli i telefonima).
+  // Samo simboli ove runde (bilo šta drugo bi se iscrtalo na TV-u i telefonima).
   const seq = Array.isArray(payload.seq) ? payload.seq.slice(0, g._want.length).map(String).filter((s) => g.pool.includes(s)) : [];
   g._answers[from] = seq;
   g.sent = Object.keys(g._answers);
@@ -116,6 +113,19 @@ const strip = (seq, cls = '') => `<div class="sym-row ${cls}" style="--n:${seq.l
 const labelOf = (g) => `<div class="round-label">${L(`Runda ${g.round}/${g.rounds}`, `Round ${g.round}/${g.rounds}`)}${g.trap ? ` · 😈 ${L('zamke', 'traps')}` : ''}</div>`;
 const trapNote = (g) => (g.trap ? `<p class="muted mem-trap">${L('Pažljivo — simboli su slični 😈', 'Careful — the symbols look alike 😈')}</p>` : '');
 
+const perfectText = () => `🧠 ${L('savršeno', 'perfect')}`;
+// Online soba (bez TV-a): na koga se još čeka — ko je završio vidi to pri dnu telefona (waitStrip u player.js).
+export const waitingFor = (g) => (g.step === 'answer' ? g.ids.filter((id) => !g.sent?.includes(id)) : null);
+// Online soba (bez TV-a): kratak opis uz svakog igrača u spisku „posle runde“ (vidi roundTable u player.js).
+// Kao red na TV-u: koliko simbola je na pravom mestu i niz koji je igrač poslao (❌ = pogrešan simbol).
+export function roundNote(g, p) {
+  const r = g.result?.find?.((x) => x.id === p.id);
+  if (!r) return '';
+  if (!r.seq?.length) return `💤 ${L('nije poslao/la', 'didn’t send one')}`;
+  if (r.perfect) return perfectText();
+  return `${r.hits ?? 0}/${g.want?.length ?? r.seq.length} · ${r.seq.map((s, k) => (r.ok?.[k] ? esc(s) : '❌')).join('')}`;
+}
+
 export function renderHost(ctx) {
   const g = ctx.state.game;
   const players = ctx.state.players;
@@ -140,7 +150,7 @@ export function renderHost(ctx) {
       <ol ${resultsAttrs(g.result.length)}>${g.result.map((r, i) => `
         <li class="result-row ${r.perfect ? 'perfect' : ''}" style="--i:${i}">
           <span class="place">${i + 1}</span><span class="avatar">${P(players, r.id)?.avatar ?? ''}</span>
-          <span class="name">${esc(P(players, r.id)?.name ?? '')} ${r.perfect ? `<span class="tag-pill lion">🧠 ${L('savršeno', 'perfect')}</span>` : ''}</span>
+          <span class="name">${esc(P(players, r.id)?.name ?? '')} ${r.perfect ? `<span class="tag-pill lion">${perfectText()}</span>` : ''}</span>
           <span class="ms seq-small">${r.seq.map((s, k) => `<span class="${r.ok[k] ? 'ok' : 'bad'}" style="--k:${k}">${esc(s)}</span>`).join('') || '—'}</span>
           <span class="pts ${r.pts ? 'plus' : ''}">+${r.pts}</span>
         </li>`).join('')}</ol>
@@ -160,7 +170,7 @@ export function renderPlayer(pc) {
     // Online: niz na samom telefonu, u jednom redu (redosled se čita sleva nadesno). Uz TV: gledaj tablu.
     return pc.state.online && g.show
       ? `<section class="tap-zone intro mem-show-phone">${labelOf(g)}<h2>${L('Zapamti!', 'Remember!')}</h2>${strip(g.show, 'mem-show mem-line')}${trapNote(g)}</section>`
-      : `<section class="tap-zone intro"><div class="huge">👀</div><h2>${L('Gledaj tablu i pamti!', 'Watch the board and remember!')}</h2>${trapNote(g)}</section>`;
+      : `<section class="tap-zone intro"><div class="huge">👀</div><h2>${pc.state.online ? L('Zapamti!', 'Remember!') : L('Gledaj tablu i pamti!', 'Watch the board and remember!')}</h2>${trapNote(g)}</section>`;
   }
   if (g.step === 'answer') {
     if (g.sent?.includes(id) || local.sent) {
@@ -183,7 +193,7 @@ export function renderPlayer(pc) {
       <div class="huge">${r?.perfect ? `${comicBurst('', { cls: 'stay back' })}<span>🧠</span>` : r?.pts ? '🙂' : '🫠'}</div>
       ${strip(g.want, 'mem-want')}
       ${mineRow}
-      <h2>${r ? (r.perfect ? L('Savršeno!', 'Perfect!') : L(`${r.hits}/${g.want.length} na pravom mestu`, `${r.hits}/${g.want.length} in the right place`)) : L('Nisi poslao/la', 'You didn\'t send one')}</h2>
+      <h2>${r?.seq?.length ? (r.perfect ? L('Savršeno!', 'Perfect!') : L(`${r.hits}/${g.want.length} na pravom mestu`, `${r.hits}/${g.want.length} in the right place`)) : L('Nisi poslao/la niz', 'You didn\'t send one')}</h2>
       <p class="pts-big">+${r?.pts ?? 0}</p>
     </section>`;
 }

@@ -8,7 +8,7 @@
 // Tempo raste bez gornje granice (posle ~30 s ga ni tapkanje ni ruka ne prate), a ako vreme
 // ipak istekne — pobeđuje najhladniji krompir.
 import { esc } from '../ui.js';
-import { L } from '../i18n.js';
+import { L, ordinal } from '../i18n.js';
 import { P, intro, introPhone, pickTwist, randPick, randStep, reactBar, twistBadge } from './common.js';
 import { fakeShake, handlePerm, listenMotion, motion, onMotion, permButton, sensorNote } from './motion.js';
 import { potatoArt, potatoMood } from '../art/potato.js';
@@ -156,6 +156,18 @@ function end(ctx) {
   ctx.after(4500, () => ctx.finish());
 }
 
+// Kad vreme istekne pre nego što ostane jedan — isto na TV-u i na telefonu.
+const timeUpText = () => `⏱️ ${L('Vreme je isteklo — pobeđuje najhladniji krompir!', 'Time is up — the coolest potato wins!')}`;
+
+// Online soba (bez TV-a): kratak opis uz svakog igrača u spisku „posle runde“ (vidi roundTable u player.js).
+export function roundNote(g, p) {
+  if (!g.ids?.includes(p.id)) return '';
+  if ((g.winners ?? [g.winner]).includes(p.id)) return L('🏆 najhladniji krompir', '🏆 coolest potato');
+  if (g.alive?.includes(p.id)) return L('🥔 izdržao/la, ali topliji krompir', '🥔 lasted, but a hotter potato');
+  const k = (g.out ?? []).indexOf(p.id);
+  return k < 0 ? '' : L(`🔥 izgoreo/la ${ordinal(k + 1)} po redu`, `🔥 ${ordinal(k + 1)} to burn out`);
+}
+
 const PHASE = () => ({ cold: L('❄️ HLADNI TALAS — predah!', '❄️ COLD WAVE — breather!'), hot: L('🔥 VRUĆE — brže!', '🔥 HOT — faster!'), red: L('🛑 STANI — ne mućkaj!', "🛑 STOP — don't shake!") });
 const fmt = (n) => n.toFixed(1).replace('.', L(',', '.'));
 
@@ -184,7 +196,7 @@ export function renderHost(ctx) {
     return `
       <section class="talk-live potato-live" data-twist="${g.twist}">
         ${w ? `<div class="pt-hero"><div class="pt-stand cool">${potatoArt()}</div><span>🏆</span></div>` : '<div class="huge">🥵</div>'}
-        ${g.timeUp ? `<p class="rules">⏱️ ${L('Vreme je isteklo — pobeđuje najhladniji krompir!', 'Time is up — the coolest potato wins!')}</p>` : ''}
+        ${g.timeUp ? `<p class="rules">${timeUpText()}</p>` : ''}
         <h1>${w ? `${(g.winners ?? [g.winner]).map((id) => `${P(players, id)?.avatar ?? ''} ${esc(P(players, id)?.name ?? '')}`).join(', ')} ${L('ima najhladniji krompir!', 'has the coolest potato!')}` : L('Svi su izgoreli! 🔥', 'Everyone burned! 🔥')}</h1>
         ${w ? `<p class="rules"><span class="pts plus">+${WIN_BONUS}</span> ${L('bonus za pobedu', 'winner bonus')}</p>` : ''}
         <div class="${rowCls}">${g.ids.map(cell).join('')}</div>
@@ -284,11 +296,13 @@ export function renderPlayer(pc) {
   if (local.key !== g.nonce) { local.key = g.nonce; local.heat = 0; local.burned = false; local.sentAt = 0; local.phase = null; stamps.length = 0; }
   if (g.step === 'winner') {
     const me = (g.winners ?? [g.winner]).includes(id);
-    return `<section class="tap-zone result"><div class="huge pt-huge"><div class="pt-stand ${me ? 'cool' : g.alive?.includes(id) ? '' : 'dead'}" style="--h:${me || g.alive?.includes(id) ? 0 : 1}">${potatoArt()}</div></div><h2>${me ? L('Pobeda! Najhladniji krompir!', 'You win! Coolest potato!') : L('Kraj!', 'Game over!')}</h2>${me ? `<p class="pts-big">+${WIN_BONUS}</p>` : ''}</section>`;
+    return `<section class="tap-zone result"><div class="huge pt-huge"><div class="pt-stand ${me ? 'cool' : g.alive?.includes(id) ? '' : 'dead'}" style="--h:${me || g.alive?.includes(id) ? 0 : 1}">${potatoArt()}</div></div><h2>${me ? L('Pobeda! Najhladniji krompir!', 'You win! Coolest potato!') : L('Kraj!', 'Game over!')}</h2>${pc.state.online && g.timeUp ? `<p class="muted">${timeUpText()}</p>` : ''}${me ? `<p class="pts-big">+${WIN_BONUS}</p>` : ''}</section>`;
   }
   if (!g.ids.includes(id)) return `<section class="tap-zone intro"><div class="huge">🍿</div><h2>${L('Igraš od sledeće igre', "You're in from the next game")}</h2>${reactBar(L('Navijaj:', 'Cheer:'))}</section>`;
   if (!g.alive.includes(id) || local.burned) {
-    return `<section class="tap-zone done out potato-burnt"><div class="huge pt-huge"><div class="pt-stand dead" style="--h:1">${potatoArt()}${burstWord('TSSS!', 'pt-word')}</div></div><h2>${L('Izgoreo ti je krompir!', 'Your potato burned!')}</h2><p class="muted">${L('Gledaj ko će izdržati…', 'Watch who lasts…')}</p>${reactBar(L('Navijaj:', 'Cheer:'))}</section>`;
+    // Online soba (bez TV-a): nema šta da se „gleda“ — piše čiji se krompiri još hlade.
+    const others = g.alive.filter((x) => x !== id);
+    return `<section class="tap-zone done out potato-burnt"><div class="huge pt-huge"><div class="pt-stand dead" style="--h:1">${potatoArt()}${burstWord('TSSS!', 'pt-word')}</div></div><h2>${L('Izgoreo ti je krompir!', 'Your potato burned!')}</h2><p class="muted">${pc.state.online ? `${L('Još u igri', 'Still in')}: ${others.map((x) => P(pc.state.players, x)?.avatar ?? '').join(' ')}` : L('Gledaj ko će izdržati…', 'Watch who lasts…')}</p>${reactBar(L('Navijaj:', 'Cheer:'))}</section>`;
   }
   startLoop();
   return `

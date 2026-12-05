@@ -95,7 +95,7 @@ body.player .sym-row.slots .sym { min-width: 0; }
 
 /* 🌀 Lavirint: veličina se menja svake runde */
 .maze.tv { aspect-ratio: var(--ar, 9 / 13); }
-.maze.phone { width: min(calc(94 * var(--vw1, 1vw)), calc((calc(100 * var(--dvh1, 1dvh)) - var(--board-top, 0px) - 150px) * var(--arn, .6923))); aspect-ratio: var(--ar, 9 / 13); }
+.maze.phone { width: min(calc(94 * var(--vw1, 1vw)), calc((calc(100 * var(--dvh1, 1dvh)) - var(--safe-top, 0px) - 150px) * var(--arn, .6923))); aspect-ratio: var(--ar, 9 / 13); }
 .maze-how { font-weight: 900; color: #ffe600; margin: 0; font-size: 15px; }
 .maze-live .twist-badge, .mole-live .twist-badge { width: fit-content; justify-self: center; align-self: center; }
 
@@ -698,7 +698,6 @@ body.host:not(.board-body) .stage { --late: .7s; }
 
 /* Telefon: visina slobodnog dela ekrana / 100 (u online sobi je gore tabla) — po njoj se meri veličina crteža. */
 body.player .tap-zone { --c1h: var(--dvh1, 1dvh); }
-body.player.online .tap-zone { --c1h: calc((100 * var(--dvh1, 1dvh) - var(--board-top, 0px)) / 100); }
 
 /* Strip-zvezda sa rečju (PUF! BUM! GOOOL!) */
 .c1-burst { position: absolute; left: 50%; top: 0; width: 3.5em; height: 2.3em; margin: -1.15em 0 0 -1.75em; display: grid; place-items: center; font-size: 40px; line-height: 1; pointer-events: none; z-index: 4; rotate: -8deg; animation: c1-burst .55s cubic-bezier(.2, 1.6, .4, 1) backwards; }
@@ -1354,6 +1353,8 @@ body.player .huge.pk-ph { position: relative; filter: none; line-height: 1; font
 /* ✊ Kamen-papir-makaze: rezultat na telefonu — presuda + ko je šta bacio */
 .player .tap-zone.rps-res { justify-content: flex-start; gap: 10px; overflow-y: auto; padding-top: max(16px, env(safe-area-inset-top)); padding-bottom: 24px; }
 .rps-verdict { margin: 0; font: 900 44px/1 var(--font); letter-spacing: -1px; -webkit-text-stroke: 2px #111118; paint-order: stroke fill; text-shadow: 4px 4px 0 #111118; transform: rotate(-3deg); animation: rps-verdict .45s cubic-bezier(.3, 1.4, .5, 1) backwards; }
+/* Online soba: ko vodi sobu ima ⏭ u uglu — natpis presude je malo manji da ga ne dodirne. */
+.tap-zone:has(~ .skip-btn) .rps-verdict { font-size: 36px; }
 .rps-verdict.win { color: #ffe600; }
 .rps-verdict.draw { color: #fff; }
 .rps-verdict.lose { color: #ff8a8a; }
@@ -1366,6 +1367,8 @@ body.player .huge.pk-ph { position: relative; filter: none; line-height: 1; font
 .rps-me .pts { font-size: 26px; }
 .rps-who { margin: 4px 0 0; font-weight: 700; }
 .rps-who b { color: #ffe600; }
+/* Nizak telefon sa puno igrača: spisak „posle runde“ zauzme više od pola ekrana — objašnjenje za 🧠 tada ne staje (🧠 ionako stoji uz igrače u spisku). */
+@media (max-height: 720px) { #app:has(.round-table.many) .rps-res > p.muted { display: none; } }
 .rps-list { list-style: none; margin: 0; padding: 0; width: min(380px, 100%); display: flex; flex-direction: column; gap: 6px; }
 .rps-list li { display: flex; align-items: center; gap: 10px; padding: 6px 12px; border-radius: 12px; background: rgba(255, 255, 255, .12); border: 2px solid transparent; text-align: left; }
 .rps-list li.win { background: #ffe600; color: #111118; border-color: #111118; }

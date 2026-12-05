@@ -9,22 +9,23 @@
 // Nagib i „naopako“ važe tek kad je telefon prilično miran (ne trese se) i tako ga držiš ~300 ms —
 // inače bi stalno tresenje „pogodilo“ svaku komandu.
 import { esc } from '../ui.js';
-import { L } from '../i18n.js';
+import { L, ordinal } from '../i18n.js';
 import { P, intro, introPhone, phoneCue, pickTwists, randPick, randStep, reactBar, twistBadge } from './common.js';
 import { fakeShake, handlePerm, listenMotion, motion, onMotion, permButton, sensorNote } from './motion.js';
 import { bullArt, dizzyArt, riderArt, rodeoScene } from '../art/rodeo.js';
 import { heroIntro } from '../art/c1fx.js';
 
+// Pravila; u online sobi (bez TV-a) table nema — komande su na samom telefonu.
+const rulesText = (online = false) => L(
+  `Telefon je bik! Radi šta ${online ? 'ekran' : 'tabla'} kaže: <b>nagni levo/desno</b>, <b>protresi</b> ili <b>MIRUJ</b>. Vremena je sve manje. Ko ne stigne — <b>pada</b>. U svakoj rundi: poslednji na biku <b>+3</b>, ko je pao pre njega <b>+2</b>, pa <b>+1</b>.`,
+  `Your phone is the bull! Do what the ${online ? 'screen' : 'board'} says: <b>tilt left/right</b>, <b>shake</b> or <b>FREEZE</b>. You get less and less time. Too slow — you <b>fall off</b>. Each round: last rider <b>+3</b>, the one who fell before them <b>+2</b>, then <b>+1</b>.`,
+);
+
 export const meta = {
   id: 'rodeo',
   emoji: '🤠',
   get name() { return L('Rodeo', 'Rodeo'); },
-  get rules() {
-    return L(
-      'Telefon je bik! Radi šta tabla kaže: <b>nagni levo/desno</b>, <b>protresi</b> ili <b>MIRUJ</b>. Vremena je sve manje. Ko ne stigne — <b>pada</b>. U svakoj rundi: poslednji na biku <b>+3</b>, ko je pao pre njega <b>+2</b>, pa <b>+1</b>.',
-      'Your phone is the bull! Do what the board says: <b>tilt left/right</b>, <b>shake</b> or <b>FREEZE</b>. You get less and less time. Too slow — you <b>fall off</b>. Each round: last rider <b>+3</b>, the one who fell before them <b>+2</b>, then <b>+1</b>.',
-    );
-  },
+  get rules() { return rulesText(); },
 };
 
 // „Naopako“ izbačeno — ljudi nisu znali na koju stranu da okrenu telefon.
@@ -150,6 +151,23 @@ function end(ctx) {
 // Tekst komande (TV i telefon).
 const cmdText = (cmd) => `${label(cmd.kind)}${cmd.kind === 'shake' ? ` ×${cmd.count}` : ''}`;
 const cmdIcon = (cmd) => ICON[cmd.kind];
+
+// Spisak „posle runde“ ide na kraju trke, ne posle svake komande (to bi bljeskalo svake dve sekunde).
+export const resultSteps = /^winner$/;
+// Online soba (bez TV-a): kratak opis uz svakog igrača u spisku „posle runde“ (vidi roundTable u player.js).
+// Posle svake komande (result): ko se drži, a ko pada; na kraju runde (winner): ko je izdržao i kojim redom se padalo.
+export function roundNote(g, p) {
+  if (!g.ids?.includes(p.id)) return '';
+  const alive = !!g.alive?.includes(p.id);
+  if (g.step === 'winner') {
+    if (alive) return g.winner === p.id ? L('🏆 ukrotio/la bika', '🏆 tamed the bull') : L('🤠 izdržao/la do kraja', '🤠 hung on to the end');
+    const k = (g.fallGroups ?? []).findIndex((ids) => ids?.includes(p.id));
+    return k < 0 ? L('💫 pao/la', '💫 fell off') : L(`💫 pao/la ${ordinal(k + 1)} po redu`, `💫 ${ordinal(k + 1)} to fall off`);
+  }
+  if (g.fell?.includes(p.id)) return L('💫 pada!', '💫 falls off!');
+  if (!alive) return L('💫 pao/la ranije', '💫 fell off earlier');
+  return g.allFell ? L('😅 pao/la, ali ostaje', '😅 fell, but stays in') : L('🤠 drži se', '🤠 hanging on');
+}
 
 export function renderHost(ctx) {
   const g = ctx.state.game;
@@ -290,7 +308,7 @@ export function renderPlayer(pc) {
   const g = pc.state.game;
   const { local, id } = pc;
   if (g.step === 'intro') {
-    return heroIntro(introPhone(meta, L('Drži telefon ispred sebe, ekran ka tebi.', 'Hold your phone in front of you, screen facing you.')), bullArt())
+    return heroIntro(introPhone(pc.state.online ? { ...meta, rules: rulesText(true) } : meta, L('Drži telefon ispred sebe, ekran ka tebi.', 'Hold your phone in front of you, screen facing you.')), bullArt())
       .replace('</section>', `${permButton()}${sensorNote().replace(L('tapkaj po ekranu umesto mućkanja', 'tap the screen instead of shaking'), L('dobijaš dugmad umesto pokreta', 'you get buttons instead of moves'))}</section>`);
   }
   const tw = twistOf(g);
@@ -304,7 +322,8 @@ export function renderPlayer(pc) {
     return `<section class="tap-zone result"><div class="huge rd-ph">${me ? `${riderArt(mine)}<span class="rd-cup">🏆</span>` : '🐂'}</div><h2>${me ? L('Ukrotio/la si bika!', 'You tamed the bull!') : more ? L('Kraj runde — svi ponovo na bika!', 'Round over — everyone back on the bull!') : L('Kraj!', 'Game over!')}</h2>${me ? `<p class="pts-big">+${WIN_BONUS}</p>` : ''}</section>`;
   }
   if (!g.alive.includes(id)) {
-    return `<section class="tap-zone done out"><div class="huge rd-ph">${g.ids.includes(id) ? dizzyArt(mine) : '🍿'}</div><h2>${g.ids.includes(id) ? L('Pao/la si sa bika!', 'You fell off the bull!') : L('Igraš od sledeće igre', "You're in from the next game")}</h2><p class="muted">${L('Gledaj ko će izdržati…', 'Watch who hangs on…')}</p>${reactBar(L('Navijaj:', 'Cheer:'))}</section>`;
+    // Online soba (bez TV-a): nema šta da se „gleda“ — piše ko je još na biku.
+    return `<section class="tap-zone done out"><div class="huge rd-ph">${g.ids.includes(id) ? dizzyArt(mine) : '🍿'}</div><h2>${g.ids.includes(id) ? L('Pao/la si sa bika!', 'You fell off the bull!') : L('Igraš od sledeće igre', "You're in from the next game")}</h2><p class="muted">${pc.state.online ? `${L('Još na biku', 'Still on the bull')}: ${g.alive.map((x) => P(pc.state.players, x)?.avatar ?? '').join(' ')}` : L('Gledaj ko će izdržati…', 'Watch who hangs on…')}</p>${reactBar(L('Navijaj:', 'Cheer:'))}</section>`;
   }
   if (g.step === 'result') {
     return `<section class="tap-zone done ok"><div class="huge rd-ph">${riderArt(mine)}</div><h2>${g.allFell ? L('Svi ste pali — ideš dalje!', 'Everyone fell — you stay in!') : L('Držiš se!', 'Hanging on!')}</h2></section>`;

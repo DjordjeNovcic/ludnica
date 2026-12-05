@@ -609,6 +609,36 @@ const letterTag = (g) => (g.letter ? `<div class="liar-letter" data-key="lt-${g.
 // Zlatni pečat za istinu: rozeta + „ISTINA“ + varnice.
 const truthSeal = () => `<span class="liar-seal">${sparks(12)}${sealArt()}${stamp(L('ISTINA', 'TRUTH'), 'gold')}</span>`;
 
+const nobodyLied = () => `😇 ${L('Niko nije slagao — nema glasanja.', 'Nobody lied — no vote this time.')}`;
+// Tekst koji je upisao igrač, skraćen za spisak „posle runde“.
+const cut = (text, n = 40) => { const ch = [...String(text ?? '')]; return ch.length > n ? `${ch.slice(0, n - 1).join('').trimEnd()}…` : ch.join(''); };
+
+// Spisak „posle runde“ na telefonu čeka da prođe otkrivanje na ekranu (isto kašnjenje kao blok rezultata).
+export const roundDelay = (g) => g.result?.ms ?? 0;
+// Online soba (bez TV-a): na koga se još čeka — ko je završio vidi to pri dnu telefona (waitStrip u player.js).
+export const waitingFor = (g) => (g.step === 'write' ? g.ids.filter((id) => !g.wrote.includes(id)) : g.step === 'vote' ? g.ids.filter((id) => !g.voted.includes(id)) : null);
+// Online soba (bez TV-a): kratak opis uz svakog igrača u spisku „posle runde“ (vidi roundTable u player.js).
+// Isto što TV pokazuje na karticama: da li je pogodio/la istinu (ili čijoj laži je poverovao/la), koga je prevario/la i čime.
+// Laž (jedino što može biti dugačko) ide na kraj — ako opis ne stane u dva reda, odseče se samo njen rep.
+export function roundNote(g, p, players) {
+  if (!g.ids?.includes(p.id)) return '';
+  if (g.result?.empty) return `😇 ${L('bez laži', 'no lie')}`;
+  const options = g.options ?? [];
+  const votes = g.votes ?? {};
+  const faces = (ids) => (ids ?? []).map((id) => esc(P(players ?? [], id)?.avatar ?? '')).join('');
+  const picked = options.find((o) => o.key === votes[p.id]);
+  const lie = options.find((o) => !o.truth && o.authors?.includes(p.id));
+  const parts = [];
+  if (picked) parts.push(picked.truth ? `🎯 ${L('pogodio/la', 'spotted it')}` : `🙈 ${L('poverovao/la', 'believed')} ${faces(picked.authors)}`.trim());
+  if (lie) {
+    const fooled = faces(Object.keys(votes).filter((id) => votes[id] === lie.key));
+    const how = [fooled ? `${L('prevario/la', 'fooled')} ${fooled}` : '', lie.funny ? `😂×${Number(lie.funny) || 0}` : ''].filter(Boolean).join(' · ');
+    const text = esc(cut(lie.text));
+    parts.push(`🤥 ${how ? `${how}: ` : ''}${L(`„${text}“`, `“${text}”`)}`);
+  }
+  return parts.join(' · ') || `💤 ${L('bez laži i glasa', 'no lie, no vote')}`;
+}
+
 export function renderHost(ctx) {
   const g = ctx.state.game;
   const players = ctx.state.players;
@@ -641,7 +671,7 @@ export function renderHost(ctx) {
   if (g.result?.empty) {
     return `
       <section data-twist="${g.tw ?? 'classic'}" class="talk-live">${label}${q}
-        <div class="liar-nobody">😇 ${L('Niko nije slagao — nema glasanja.', 'Nobody lied — no vote this time.')}</div>
+        <div class="liar-nobody">${nobodyLied()}</div>
         <ol class="answer-list reveal liar-options" style="--step:0ms; --at0:500ms"><li class="truth" style="--k:0"><span class="answer-text"><i class="liar-mark">✅</i> ${esc(g.truth)}</span>${truthSeal()}</li></ol>
       </section>`;
   }
@@ -755,11 +785,13 @@ export function renderPlayer(pc) {
   const right = mine && g.options.find((o) => o.key === mine)?.truth;
   return `
     <section class="tap-zone result liar-result">
+${pc.state.online ? `<div class="b2-wait" aria-hidden="true" style="--late:${g.result?.ms ?? 0}ms; --since:${since(local, 'liar-res', key)}"><i>🥁</i><span>${L('Ko je koga prevario…?', 'Who fooled whom…?')}</span></div>` : ''}
       <div class="b2-late" style="--late:${g.result?.ms ?? 0}ms; --since:${since(local, 'liar-res', key)}">
         <div class="huge">${right ? '🎯' : pts ? '😈' : '🙈'}</div>
         <h2>${L('Istina', 'Truth')}: ${esc(g.truth)}</h2>
         <div class="liar-seal phone">${sealArt()}${stamp(L('ISTINA', 'TRUTH'), 'gold')}</div>
         <p class="pts-big">+${pts}</p>
+        ${pc.state.online && g.result?.empty ? `<p class="muted">${nobodyLied()}</p>` : ''}
       </div>
     </section>`;
 }

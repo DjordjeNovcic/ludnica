@@ -297,6 +297,34 @@ function reveal(ctx, round) {
 
 const promptOf = (g) => g.prompt ?? `🙈 ${L('Pitanje stiže posle glasanja…', 'The question comes after the vote…')}`;
 
+// Ko se vidi na otkrivanju: svi koji su dobili glas (i oba kandidata u rundi „Ovo dvoje“).
+const rowsOf = (g, r) => [...new Set([...Object.keys(r.tally ?? {}), ...(g.cands ?? [])])];
+// Presuda runde (TV, i telefon u online sobi): ko je „izabran“, nerešeno, ili niko.
+const verdictOf = (r, players, rows) => (r.top > 1 && r.winners.length === 1
+  ? `<span class="who-crown-ico">${kingCrown()}</span> ${P(players, r.winners[0])?.avatar ?? ''} ${esc(P(players, r.winners[0])?.name ?? '')}!`
+  : r.top > 1 ? `🤝 ${L('Nerešeno', 'It’s a tie')}: ${r.winners.map((id) => P(players, id)?.avatar ?? '').join(' ')}`
+    : r.top === 1 && rows > 1 ? `🙃 ${L('Svako na svoju stranu — nema poena', 'Everyone voted differently — no points')}` : '');
+
+const votesText = (n) => L(`${n} ${n % 10 === 1 && n % 100 !== 11 ? 'glas' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? 'glasa' : 'glasova'}`, `${n} ${n === 1 ? 'vote' : 'votes'}`);
+// Spisak „posle runde“ na telefonu čeka da prođe otkrivanje na ekranu (isto kašnjenje kao blok rezultata).
+export const roundDelay = (g) => g.result?.ms ?? 0;
+// Glasanje je tajno: „+2“ uz ime bi odalo ko je glasao s većinom — spisak zato ne piše dobitak po igraču.
+export const roundDeltas = false;
+// Online soba (bez TV-a): na koga se još čeka — ko je završio vidi to pri dnu telefona (waitStrip u player.js).
+export const waitingFor = (g) => (g.step === 'vote' ? g.ids.filter((id) => !g.voted.includes(id) || (g.tw === 'self' && !g.guessed?.includes(id))) : null);
+// Online soba (bez TV-a): kratak opis uz svakog igrača u spisku „posle runde“ (vidi roundTable u player.js).
+// Samo ono što je javno i na TV-u: koliko je ko dobio glasova (👑 najviše, 🤝 nerešeno) — ne i ko je za koga glasao.
+export function roundNote(g, p) {
+  const r = g.result;
+  if (!r || !g.ids?.includes(p.id)) return '';
+  const n = r.tally?.[p.id] ?? 0;
+  const top = n > 1 && r.winners?.includes(p.id);
+  const votes = n ? `${top ? (r.winners.length === 1 ? '👑 ' : '🤝 ') : ''}${votesText(n)}`
+    : g.cands && !g.cands.includes(p.id) ? '' : L('bez glasova', 'no votes');
+  const self = r.selfHit?.includes(p.id) ? `🪞 ${L('pogodio/la sebe', 'guessed own votes')}` : '';
+  return [votes, self].filter(Boolean).join(' · ');
+}
+
 export function renderHost(ctx) {
   const g = ctx.state.game;
   const players = ctx.state.players;
@@ -317,14 +345,10 @@ export function renderHost(ctx) {
   }
   const r = g.result;
   const max = Math.max(1, ...Object.values(r.tally));
-  const rows = [...new Set([...Object.keys(r.tally), ...(g.cands ?? [])])].sort((a, b) => (r.tally[b] ?? 0) - (r.tally[a] ?? 0));
+  const rows = rowsOf(g, r).sort((a, b) => (r.tally[b] ?? 0) - (r.tally[a] ?? 0));
   const none = g.cands ? [] : g.ids.filter((id) => !r.tally[id]);
-  const split = r.top === 1 && rows.length > 1;
   const king = r.top > 1 && r.winners.length === 1 ? r.winners[0] : null;
-  const verdict = r.top > 1 && r.winners.length === 1
-    ? `<span class="who-crown-ico">${kingCrown()}</span> ${P(players, r.winners[0])?.avatar ?? ''} ${esc(P(players, r.winners[0])?.name ?? '')}!`
-    : r.top > 1 ? `🤝 ${L('Nerešeno', 'It’s a tie')}: ${r.winners.map((id) => P(players, id)?.avatar ?? '').join(' ')}`
-      : split ? `🙃 ${L('Svako na svoju stranu — nema poena', 'Everyone voted differently — no points')}` : '';
+  const verdict = verdictOf(r, players, rows.length);
   return `
     <section data-twist="${g.tw ?? 'classic'}" class="talk-live who-reveal" style="--late:${r.ms}ms">${label}${g.tw === 'blind' ? q.replace('big-question', 'big-question who-flip') : q}
       <div class="bars vbars ${rows.length > 6 ? 'many' : ''}" style="--n:${rows.length}">${rows.map((id, i) => `
@@ -389,11 +413,16 @@ export function renderPlayer(pc) {
   if (!mine && local.askedPts !== key) { local.askedPts = key; pc.send('pts', { nonce: g.nonce, round: g.round }); }
   const pts = mine?.pts ?? 0;
   const me = r.top > 1 && r.winners.includes(id);
+  // Online soba (bez TV-a): pitanje (u rundi „Naslepo“ se tek sad otkriva) i koga je većina izabrala.
+  const verdict = pc.state.online && r.winners ? verdictOf(r, players, rowsOf(g, r).length) : '';
   return `
     <section class="tap-zone result">
+      ${pc.state.online && g.prompt ? `<p class="muted">${esc(g.prompt)}</p>` : ''}
+${pc.state.online ? `<div class="b2-wait" aria-hidden="true" style="--late:${r.ms}ms; --since:${since(local, 'who-res', key)}"><i>🥁</i><span>${L('Brojimo glasove…', 'Counting the votes…')}</span></div>` : ''}
       <div class="b2-late" style="--late:${r.ms}ms; --since:${since(local, 'who-res', key)}">
         <div class="huge ${me ? 'who-me' : ''}">${me ? `<span class="avatar">${P(players, id)?.avatar ?? '😳'}</span>${kingCrown()}${sparks(12)}` : pts ? '🎯' : '🤷'}</div>
         <h2>${me ? L('To si TI, po mišljenju većine!', 'It’s YOU, says the majority!') : pts ? L('Glasao/la si kao većina', 'You voted with the majority') : r.top > 1 ? L('Drugačije si mislio/la', 'You thought differently') : L('Nije bilo većine', 'There was no majority')}</h2>
+        ${verdict && (!me || r.winners.length > 1) ? `<p class="muted">${verdict}</p>` : ''}
         ${mine?.voted ? `<p class="pts-big">+${pts}</p>` : ''}
       </div>
     </section>`;

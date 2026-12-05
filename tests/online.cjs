@@ -36,8 +36,7 @@ const FLAG = `&${process.env.LUDNICA_NET || 'local'}`;
     players.push({ name, page });
   }
 
-  // U sobi telefoni ne prikazuju tablu (pa se ona i ne šalje) — spisak igrača je na samom telefonu.
-  const boardText = async (page) => page.frameLocator('iframe.board').locator('#app').innerText().catch(() => '');
+  // Bez TV-a telefon sve crta sam (nema „table“): spisak igrača je na samom telefonu.
   await players[2].page.waitForFunction(() => document.querySelectorAll('.who-row .who-chip').length === 3);
   if (SHOTS) for (const p of players) await p.page.screenshot({ path: `${SHOTS}/o1-${p.name}.png` });
 
@@ -56,13 +55,19 @@ const FLAG = `&${process.env.LUDNICA_NET || 'local'}`;
       await page.click('.tap-zone');
       if (SHOTS && round === 2 && i === 1) await page.screenshot({ path: `${SHOTS}/o2-refleks.png` });
       await page.waitForSelector('.tap-zone.result', { timeout: 30000 });
-      if (SHOTS && round === 2 && i === 0) { await page.waitForTimeout(1100); await page.screenshot({ path: `${SHOTS}/o3-rezultat-runde.png` }); }
+      if (round === 2 && i === 0) {
+        // Posle runde svako na svom telefonu vidi ko je šta uradio i koliko ko ima.
+        const rows = await page.locator('.round-table .score-list li').count();
+        if (rows !== 3) errors.push(`spisak posle runde ima ${rows} reda, a treba 3`);
+        if (!/ms|prerano|tap|pao/i.test(await page.locator('.round-table').innerText().catch(() => ''))) errors.push('spisak posle runde ne kaže ko je šta uradio');
+        if (SHOTS) { await page.waitForTimeout(1100); await page.screenshot({ path: `${SHOTS}/o3-rezultat-runde.png` }); }
+      }
     }
   };
   await Promise.all(players.map(reflex));
   await creator.waitForSelector('.center-card [data-action=lobby]', { timeout: 30000 });
-  const finalBoard = await boardText(players[1].page);
-  if (!finalBoard.includes('Kraj žurke')) errors.push(`tabla ne pokazuje kraj igre: ${finalBoard.slice(0, 80)}`);
+  await players[1].page.waitForSelector('.party-end .podium-spot', { timeout: 15000 }).catch(() => errors.push('telefon ne pokazuje postolje na kraju igre'));
+  for (const p of players) if (await p.page.locator('iframe.board, .board-toggle').count()) errors.push(`${p.name}: na telefonu je i dalje tabla`);
   if (SHOTS) { await players[1].page.waitForTimeout(3500); await players[1].page.screenshot({ path: `${SHOTS}/o4-kraj.png` }); }
 
   // --- Nazad u sobu, pa Bomba izabrana sa kreatorovog telefona ---
@@ -97,18 +102,19 @@ const FLAG = `&${process.env.LUDNICA_NET || 'local'}`;
     }
   };
   const bombing = players.map(bomb);
-  await players[2].page.waitForFunction(() => document.querySelector('iframe.board')?.contentDocument?.querySelector('.bomb-live'), null, { timeout: 30000 });
+  await players[2].page.waitForSelector('.bomb-holder-phone, .bomb-watch', { timeout: 30000 });
   if (SHOTS) {
     await players[2].page.waitForTimeout(500);
     await players[2].page.screenshot({ path: `${SHOTS}/o5-bomba.png` });
   }
-  await creator.waitForFunction(() => document.querySelector('iframe.board')?.contentDocument?.querySelector('.final'), null, { timeout: 120000 });
+  await creator.waitForSelector('.party-end', { timeout: 120000 });
   done = true;
   await Promise.all(bombing);
 
-  const podium = await players[1].page.frameLocator('iframe.board').locator('.podium-spot').allInnerTexts();
-  console.log('postolje (sa table na Mikinom telefonu):', podium.map((t) => t.replace(/\s+/g, ' ')).join(' | '));
-  if (podium.length !== 3) errors.push('tabla na kraju ne pokazuje postolje');
+  await players[1].page.waitForSelector('.party-end .podium-spot', { timeout: 15000 }).catch(() => {});
+  const podium = await players[1].page.locator('.party-end .podium-spot').allInnerTexts();
+  console.log('postolje (na Mikinom telefonu):', podium.map((t) => t.replace(/\s+/g, ' ')).join(' | '));
+  if (podium.length !== 3) errors.push('telefon na kraju ne pokazuje postolje');
 
   await browser.close();
   if (errors.length) { console.error('GREŠKE:', errors); process.exit(1); }

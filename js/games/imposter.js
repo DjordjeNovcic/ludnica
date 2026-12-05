@@ -301,6 +301,28 @@ function finish(ctx, round, guessed, caught = true) {
 
 const SWEEP_MS = 1900; // koliko lupa „traži“ uljeza pre otkrivanja
 
+// Za koga je igrač glasao (✅ = pogodak): red u rezultatima na TV-u i opis u spisku „posle runde“ na telefonu.
+function voteText(g, id, players) {
+  const on = g.votes?.[id];
+  if (!on) return L('nije glasao/la', 'didn\'t vote');
+  const imps = g.result?.imps ?? [];
+  return `🗳️ → ${on === 'none' ? '🤷' : P(players, on)?.avatar ?? ''}${imps.includes(on) || (!imps.length && on === 'none') ? ' ✅' : ''}`;
+}
+
+// Online soba (bez TV-a): na koga se još čeka — ko je završio vidi to pri dnu telefona (waitStrip u player.js).
+export const waitingFor = (g) => (g.step === 'vote' ? g.ids.filter((id) => !g.voted?.[id]) : null);
+// Online soba (bez TV-a): kratak opis uz svakog igrača u spisku „posle runde“ (vidi roundTable u player.js).
+// Uljez: da li je uhvaćen; ostali: za koga su glasali; uz to i koliko je glasova ko dobio.
+export function roundNote(g, p, players) {
+  const r = g.result;
+  if (!r || !g.ids?.includes(p.id)) return '';
+  const got = r.counts?.[p.id] ?? 0;
+  const what = (r.imps ?? []).includes(p.id)
+    ? `🕵️ ${L('uljez', 'imposter')} · ${!r.caughtOf?.[p.id] ? L('izvukao/la se', 'got away') : r.guessed ? L('uhvaćen/a, pogodio/la reč', 'caught, guessed the word') : L('uhvaćen/a', 'caught')}`
+    : voteText(g, p.id, players ?? []);
+  return `${what}${got ? ` · ${L('glasova', 'votes')}:\u00A0${got}` : ''}`;
+}
+
 // Tajmer na TV-u: nov element za svako odbrojavanje (data-key) i stalan stil. timerHost iz common.js
 // pri svakom osvežavanju table menja animation-delay, a browser tada „računa dvaput“ (traka ide duplo brže).
 const tvTimer = (g, key) => (g.until ? `<div class="word-timer" data-key="tt-${key}"><div style="animation-duration:${Math.round(g.total)}ms"></div></div>` : '');
@@ -357,7 +379,6 @@ export function renderHost(ctx) {
     ? L(`Izvukao/la se! 😎 (+${ESCAPE})`, `Got away with it! 😎 (+${ESCAPE})`)
     : r.guessed ? L(`Uhvaćen/a, ali pogodio/la reč! (+${GUESSED})`, `Caught, but guessed the word! (+${GUESSED})`) : L('Uhvaćen/a! 🚨', 'Caught! 🚨');
   const nobody = r.counts.none ?? 0;
-  const target = (on) => (on === 'none' ? '🤷' : P(players, on)?.avatar ?? '');
   // Ko je za koga glasao, red po red (najviše poena poslednji).
   const rows = g.ids.map((id) => ({ id, pts: r.gained[id] ?? 0, votes: r.counts[id] ?? 0 })).sort((a, b) => b.pts - a.pts || b.votes - a.votes);
   // Lupa pređe preko svih igrača, pa stane na uljezu (ili zbunjeno na sredini — „nema uljeza“).
@@ -381,7 +402,7 @@ export function renderHost(ctx) {
             <span class="place">${row.votes}×</span>
             <span class="avatar">${P(players, row.id)?.avatar ?? ''}</span>
             <span class="name">${esc(P(players, row.id)?.name ?? '')} ${imps.includes(row.id) ? '<span class="imp-tag">🕵️</span>' : ''}</span>
-            <span class="muted">${imps.includes(row.id) ? (r.dodged ? L(`izbegao/la ${r.dodged} glas(a)`, `dodged ${r.dodged} vote(s)`) : '') : g.votes[row.id] ? `🗳️ → ${target(g.votes[row.id])}${imps.includes(g.votes[row.id]) || (!imps.length && g.votes[row.id] === 'none') ? ' ✅' : ''}` : L('nije glasao/la', 'didn\'t vote')}</span>
+            <span class="muted">${imps.includes(row.id) ? (r.dodged ? L(`izbegao/la ${r.dodged} glas(a)`, `dodged ${r.dodged} vote(s)`) : '') : voteText(g, row.id, players)}</span>
             <span class="pts ${row.pts ? 'plus' : ''}">+${row.pts}</span>
           </li>`).join('')}
       </ol>
@@ -459,11 +480,13 @@ export function renderPlayer(pc) {
           <p>${got?.knows ? L(`Trag je bio „${esc(got.clue ?? '')}“. Pogodi reč ostalih:`, `Your clue was “${esc(got.clue ?? '')}”. Guess everyone else's word:`) : L(`Tvoja reč „${esc(myWord ?? '')}“ nije ista kao kod ostalih. Pogodi njihovu reč:`, `Your word “${esc(myWord ?? '')}” isn't the same as everyone else's. Guess their word:`)}</p>
           ${timerPhone(g, local)}
           ${sent
-            ? `<p class="imp-sent">📨 ${L('Poslato', 'Sent')}: „${esc(sent)}“ — ${L('gledaj tablu…', 'watch the board…')}</p>`
+            ? `<p class="imp-sent">📨 ${L('Poslato', 'Sent')}: „${esc(sent)}“ — ${pc.state.online ? L('stiže rezultat…', 'results coming…') : L('gledaj tablu…', 'watch the board…')}</p>`
             : textForm(local, { name: 'g-guess', placeholder: L('Reč ostalih…', 'Their word…'), button: L('Pogađam', 'Guess'), max: 30 })}
         </section>`;
     }
-    return `<section class="tap-zone intro"><div class="huge">🚨</div><h2>${L('Uljez pogađa vašu reč…', 'The imposter is guessing your word…')}</h2>${timerPhone(g, local)}${reactBar(L('Navijaj:', 'Cheer:'))}</section>`;
+    // Online soba (bez TV-a): i ko je uhvaćen (na TV-u to piše na glavnom ekranu).
+    const imp = pc.state.online ? P(players, g.imposter) : null;
+    return `<section class="tap-zone intro"><div class="huge">🚨</div><h2>${L('Uljez pogađa vašu reč…', 'The imposter is guessing your word…')}</h2>${imp ? `<p>${imp.avatar ?? ''} <b>${esc(imp.name ?? '')}</b> — ${L('uhvaćen/a!', 'caught!')}</p>` : ''}${timerPhone(g, local)}${reactBar(L('Navijaj:', 'Cheer:'))}</section>`;
   }
   const r = g.result;
   const pts = r.gained[id] ?? 0;
@@ -472,11 +495,16 @@ export function renderPlayer(pc) {
   const title = !imps.length
     ? L('Nije bilo uljeza! 🤷', 'There was no imposter! 🤷')
     : mine ? L('Bio/la si uljez!', 'You were the imposter!') : `${imps.length > 1 ? L('Uljezi', 'Imposters') : L('Uljez', 'Imposter')}: ${imps.map((i) => esc(P(players, i)?.name ?? '')).join(' + ')}`;
+  // Online soba (bez TV-a): i šta je uhvaćeni uljez pogađao (na TV-u to piše uz reč).
+  const said = String(g.guess ?? '');
+  const shown = esc(said.length > 40 ? `${said.slice(0, 39)}…` : said);
+  const guessLine = pc.state.online && said ? `<p class="muted">${L('Uljez je pogađao/la', 'The imposter guessed')}: ${L(`„${shown}“`, `“${shown}”`)} ${r.guessed ? '✅' : '❌'}</p>` : '';
   return `
     <section class="tap-zone result">
       <div class="huge ${mine ? 'sab-role' : ''}">${mine ? spyArt(r.caughtOf?.[id] && !r.guessed ? 'caught' : 'smug') : pts ? '🎯' : '🙈'}</div>
       <h2>${title}</h2>
       <p>${L('Reč', 'Word')}: <b>${esc(r.word)}</b>${imps.length ? ` · ${L('uljez', 'imposter')}: <b>${esc(r.fake)}</b>` : ''}</p>
+      ${guessLine}
       <p class="pts-big">+${pts}</p>
     </section>`;
 }

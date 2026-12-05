@@ -794,6 +794,16 @@ function noteOf(g, r, fmt) {
   return `±${fmt(r.diff)}`;
 }
 
+// Online soba (bez TV-a): na koga se još čeka — ko je završio vidi to pri dnu telefona (waitStrip u player.js).
+export const waitingFor = (g) => (g.step === 'guess' ? g.ids.filter((id) => !g.guessed.includes(id)) : null);
+// Online soba (bez TV-a): kratak opis uz svakog igrača u spisku „posle runde“ (vidi roundTable u player.js).
+export function roundNote(g, p) {
+  const r = g.result?.find?.((x) => x.id === p.id);
+  if (!r) return g.ids?.includes(p.id) ? L('💤 bez procene', '💤 no guess') : '';
+  const fmt = fmtIn(g);
+  return `${valOf(g, r, fmt)} (${noteOf(g, r, fmt)})`;
+}
+
 export function renderHost(ctx) {
   const g = ctx.state.game;
   const fmt = fmtIn(g);
@@ -866,7 +876,11 @@ export function renderPlayer(pc) {
   if (local.key !== key) { local.key = key; local.draft = {}; local.sent = null; }
   const cheer = reactBar(L('Navijaj:', 'Cheer:'));
   const badge = twistBadge(twistOf(g));
-  if (!g.ids?.includes(id)) return `<section class="tap-zone intro"><div class="huge">👀</div><h2>${L('Gledaš ovu rundu', 'You’re watching this round')}</h2><p class="muted">${esc(g.question ?? '')}</p>${cheer}</section>`;
+  // Online soba (bez TV-a): tačan odgovor (i prosek gomile) moraju da stoje na telefonu — i onome ko samo gleda.
+  const shown = pc.state.online && g.step === 'reveal' && g.answer != null;
+  const answerLine = () => `${L('Tačno', 'Answer')}: ${fmt(g.answer)}`;
+  const avgLine = shown && g.avg != null ? `<p class="muted">👥 ${L('prosek', 'average')} ${fmt(Math.round(g.avg))}</p>` : '';
+  if (!g.ids?.includes(id)) return `<section class="tap-zone intro"><div class="huge">👀</div><h2>${L('Gledaš ovu rundu', 'You’re watching this round')}</h2><p class="muted">${esc(g.question ?? '')}</p>${shown ? `<p>${answerLine()}</p>${avgLine}` : ''}${cheer}</section>`;
   if (g.step === 'guess') {
     const sentText = local.sent == null ? '✅' : typeof local.sent === 'object' ? `${fmt(local.sent.lo)}–${fmt(local.sent.hi)}` : fmt(local.sent);
     if (local.sent != null || g.guessed?.includes(id)) return `<section class="tap-zone intro"><div class="huge">🤞</div><h2>${sentText}</h2><p class="muted">${L('Čekamo ostale…', 'Waiting for the others…')}</p>${timerPhone(g, local)}${cheer}</section>`;
@@ -883,7 +897,7 @@ export function renderPlayer(pc) {
   const r = g.result.find((x) => x.id === id);
   return `
     <section class="tap-zone result">
-      <h2>${L('Tačno', 'Answer')}: ${fmt(g.answer)}</h2>
+      <h2>${answerLine()}</h2>${avgLine}
       <p>${r ? `${L('Ti', 'You')}: ${valOf(g, r, fmt)}${r.out ? ` · ${noteOf(g, r, fmt)}` : ''}` : L('Nisi poslao/la procenu', 'You didn’t send a guess')}</p>
       <div class="b2-late" style="--late:${g.ms ?? 0}ms; --since:${since(local, 'closest-res', key)}">
         <div class="huge ${r?.place === 1 && r.pts ? 'closest-win' : ''}">${r?.place === 1 && r.pts ? `${targetArt('ouch')}<i class="dart">${dartArt()}</i>${sparks(12)}` : r?.pts ? '👌' : '🙈'}</div>

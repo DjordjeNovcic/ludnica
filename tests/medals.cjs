@@ -42,8 +42,8 @@ const mute = (page) => page.addInitScript(() => { const set = Storage.prototype.
   await c.waitForSelector('.party-end', { timeout: 90000 }); await c.waitForTimeout(1500);
   if (out) await c.screenshot({ path: `${out}/2-kraj.png` });
   const s2 = JSON.parse(await c.evaluate(() => localStorage.getItem('ludnica:stats')));
-  // Pobeda = niko iznad tebe, a neko ispod (čita se sa postolja na tabli).
-  const spots = await c.frameLocator('iframe.board').locator('.podium-spot').evaluateAll((els) => els.map((e) => [e.querySelector('.name').textContent.trim(), Number(/place-(\d)/.exec(e.className)[1])]));
+  // Pobeda = niko iznad tebe, a neko ispod (čita se sa postolja na telefonu).
+  const spots = await c.locator('.party-end .podium-spot').evaluateAll((els) => els.map((e) => [e.querySelector('.name').textContent.trim(), Number(/place-(\d)/.exec(e.className)[1])]));
   const me = ['Đorđe', 'Mika', 'Žika'][W];
   const won = spots.some(([n, pl]) => n === me && pl === 1) && spots.some(([, pl]) => pl > 1) ? 1 : 0;
   console.log('posle 2 igre:', JSON.stringify({ games: s2.games, parties: s2.parties, wins: s2.wins }), 'postolje:', JSON.stringify(spots));
