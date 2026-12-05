@@ -9,7 +9,8 @@
 # Pokretanje:
 #   WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS=1 WEBKIT_DISABLE_COMPOSITING_MODE=1 \
 #     xvfb-run -a python3 tests/webkit-board.py http://localhost:4180 <folder-za-slike> [390x844] [igre,redom]
-# (Sandbox se gasi samo zato što proba radi kao root u kontejneru i otvara isključivo lokalni server.)
+# (Sandbox se gasi samo zato što proba radi kao root u kontejneru i otvara isključivo lokalni server.
+#  python3 mora biti sistemski — onaj uz koji je instaliran python3-gi, npr. /usr/bin/python3.12.)
 import sys, json, time, gi
 gi.require_version('Gtk', '3.0'); gi.require_version('WebKit2', '4.1')
 from gi.repository import Gtk, WebKit2, GLib
