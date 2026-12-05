@@ -847,11 +847,15 @@ export function startPlayer(app, code, { creator = false, solo = false } = {}) {
   function skipButton() {
     if (state.vip !== id) return '';
     if (local.skipAsk && local.skipAsk === state.game?.nonce) {
+      // Prozorče na sredini ekrana, preko zatamnjene igre (tap pored prozora = „Ne“).
       return `
-        <div class="skip-confirm">
-          <span>${L('Preskočiti ovu igru?', 'Skip this game?')}</span>
-          <button class="btn primary" data-action="skip">⏭ ${L('Preskoči', 'Skip')}</button>
-          <button class="btn" data-action="skip-no">${L('Ne', 'No')}</button>
+        <div class="skip-veil" data-action="skip-no"></div>
+        <div class="skip-confirm" role="dialog" aria-modal="true">
+          <p class="sc-q">${L('Preskočiti ovu igru?', 'Skip this game?')}</p>
+          <div class="sc-btns">
+            <button class="btn" data-action="skip-no">${L('Ne', 'No')}</button>
+            <button class="btn primary" data-action="skip">⏭ ${L('Preskoči', 'Skip')}</button>
+          </div>
           ${hostNew() && (state.party?.of ?? 1) > 1 ? `<button class="btn skip-end" data-action="end">🏁 ${L('Završi celu žurku', 'End the whole party')}</button>` : ''}
         </div>`;
     }

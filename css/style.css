@@ -2227,3 +2227,16 @@ body.player.online .final-phone > p { margin: 0; }
 
 /* 📣 Navijanje preko ekrana telefona */
 body.player .react { font-size: 48px; }
+
+/* ⏭ „Preskočiti ovu igru?“: prozorče na sredini, igra iza je zatamnjena (ne preklapa natpise igre). */
+.skip-veil { position: fixed; inset: 0; z-index: 30; background: rgba(8, 10, 32, .62); animation: fade-in .2s ease-out; }
+.skip-confirm { position: fixed; inset: 0; margin: auto; z-index: 31; width: min(340px, calc(100% - 40px)); height: fit-content;
+  display: flex; flex-direction: column; align-items: stretch; gap: 12px; padding: 20px 18px 18px; border-radius: 22px; text-align: center; }
+.skip-confirm .sc-q { margin: 0 0 2px; font: 900 22px/1.2 var(--font); }
+.skip-confirm .sc-btns { display: flex; gap: 10px; }
+.skip-confirm .sc-btns .btn { flex: 1; margin: 0; padding: 12px 10px; font-size: 18px; }
+.skip-confirm .skip-end { flex-basis: auto; margin: 4px 0 0; padding: 10px; font-size: 15px; }
+
+/* Spisak igara i ostali ekrani sa „Nazad“: traka gore, da spisak ne prolazi ispod dugmadi „Nazad“ i SR/EN. */
+body.home .home-card:not(.view-start)::before { content: ""; position: fixed; top: 0; left: 0; right: 0; z-index: 4; pointer-events: none;
+  height: calc(env(safe-area-inset-top, 0px) + 64px); background: #1746d1; box-shadow: 0 6px 12px -6px rgba(0, 0, 0, .45); }
