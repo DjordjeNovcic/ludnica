@@ -1210,3 +1210,117 @@ body.board-body .bull-fx { font-size: 72px; }
 .chicken-phone.banked .chicken-now { margin-bottom: 8px; opacity: .8; }
 .chicken-phone.banked .chicken-now span { color: #fff; }
 .ck-banked { margin: 4px 0 2px; color: #3cff9b; }
+
+/* ---------- Bomba: online soba (bez TV-a) — scena za one koji gledaju ---------- */
+/* Igrači sede u krug oko stola („ja“ dole, žuto), bomba stoji na stolu ispred onoga ko je drži i pri bacanju preleti sto.
+   Ekran se crta iznova pri svakom stanju: let i poskok idu po satu bacanja (--since), a ljuljanje/uzbuna po satu ekrana (--t). */
+.bomb-watch.bw-on { padding-top: calc(var(--safe-top, 0px) + 54px); padding-bottom: 14px; isolation: isolate; }
+.bw-on.heat-1 { background: #1a1650; }
+.bw-on.heat-2 { background: #31124a; }
+.bw-on.heat-3 { background: #4c0f3a; }
+.bw-on > .twist-badge { flex: none; margin: 0 auto 2px; }
+.bw-scene { position: relative; flex: none; box-sizing: border-box; padding: calc(var(--ch) + 6px) calc(var(--cw) / 2 + 3px) calc(var(--ch) + 5px);
+  width: min(100%, 384px, calc((100 * var(--dvh1, 1dvh) - var(--safe-top, 0px) - var(--bw-rest, 392px)) / 1.1 + var(--cw) + 6px)); }
+.bw-ring { position: relative; aspect-ratio: 1 / 1.1; }
+.bw-table { position: absolute; left: 20%; right: 20%; top: calc(var(--cy) - 30%); height: 60%; border-radius: 50%;
+  background: #24328f; border: 3px solid #111118; box-shadow: inset 0 0 0 7px rgb(255 255 255 / .07), 4px 5px 0 rgb(0 0 0 / .3); }
+.heat-1 .bw-table { background: #3d2c86; }
+.heat-2 .bw-table { background: #5a2470; }
+.heat-3 .bw-table { background: #74164a; }
+/* igrači */
+.bw-chip { position: absolute; z-index: 2; transform: translate(-50%, -50%); display: grid; justify-items: center; box-sizing: border-box;
+  width: max-content; min-width: calc(var(--av) + 18px); max-width: var(--cw); padding: 1px 5px 3px;
+  background: #fff; color: #111118; border: 3px solid #111118; border-radius: 14px; box-shadow: 3px 3px 0 #111118; }
+.bw-chip .avatar { font-size: var(--av); line-height: 1.14; }
+.bw-chip .name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 800; font-size: var(--nf, 12.5px); line-height: 1.15; }
+.bw-chip.me { background: #ffe600; }
+.bw-chip.away { opacity: .45; }
+.bw-chip.has { z-index: 3; background: #ffc9c9; transform: translate(-50%, -50%) scale(1.1); animation: bw-catch .45s var(--spring) calc(var(--since, 0ms) + .44s) backwards; }
+.bw-chip.has.h1 { background: #ffa8a8; }
+.bw-chip.has.h2 { background: #ff7a7a; }
+.bw-chip.has.h3 { background: #ff2d2d; color: #fff; }
+@keyframes bw-catch { 0% { transform: translate(-50%, -50%) scale(1); } 30% { transform: translate(-50%, calc(-50% + 4px)) scale(1.26, .86); } }
+/* ko drži bombu sve se više trese (samo lik — ime ostaje čitljivo) */
+.bw-chip.has.h2 .avatar { animation: bm-shiver .16s steps(2, jump-none) var(--t, 0ms) infinite; }
+.bw-chip.has.h3 .avatar { animation: bm-shiver .08s steps(2, jump-none) var(--t, 0ms) infinite; }
+.bw-chip.sooty { background: #9da2b6; }
+.bw-chip.sooty .avatar { filter: grayscale(1) brightness(.4) contrast(1.3); }
+/* „Samo u krug“: strelice između suseda */
+.bw-arrow { position: absolute; z-index: 1; width: 18px; height: 18px; margin: -9px 0 0 -9px; transform: rotate(var(--rot, 0deg)); }
+.bw-arrow svg { display: block; width: 100%; height: 100%; overflow: visible; fill: #ffe600; stroke: #111118; stroke-width: 2.6; stroke-linejoin: round; paint-order: stroke fill; }
+.bw-scene.few .bw-arrow { width: 24px; height: 24px; margin: -12px 0 0 -12px; }
+.bw-scene .bw-arrow.next { z-index: 3; width: 28px; height: 28px; margin: -14px 0 0 -14px; }
+.bw-arrow.next svg { fill: #ff2d2d; stroke-width: 2.2; animation: bw-next .6s ease-in-out var(--t, 0ms) infinite; }
+@keyframes bw-next { 50% { transform: translateX(3px) scale(1.25); } }
+/* bomba: „šina“ je velika kao ceo krug, pa procenti znače mesto igrača u krugu (+ pomak u px ka sredini stola); luk, okret i ljuljanje su unutra */
+.bw-bomb { position: absolute; inset: 0; z-index: 4; pointer-events: none; transform: translate(var(--tx), var(--ty)) translate(var(--tox), var(--toy)); animation: bw-fly .5s cubic-bezier(.35, .1, .65, .9) var(--since, 0ms) backwards; }
+@keyframes bw-fly { from { transform: translate(var(--fx), var(--fy)) translate(var(--fox), var(--foy)); } }
+.bw-bomb > i { position: absolute; left: 0; top: 0; display: block; font-size: var(--bs); line-height: 1; margin: -.6em 0 0 -.41em; animation: bw-arc .5s var(--since, 0ms) backwards; }
+.bw-bomb.flip > i { margin-left: -.45em; }
+.bw-bomb.flip .bomb-art { transform: scaleX(-1); }
+.bw-bomb.h1 > i { font-size: calc(var(--bs) * 1.06); }
+.bw-bomb.h2 > i { font-size: calc(var(--bs) * 1.13); }
+.bw-bomb.h3 > i { font-size: calc(var(--bs) * 1.2); }
+@keyframes bw-arc {
+  0% { transform: scale(.85); animation-timing-function: cubic-bezier(.2, .7, .5, 1); }
+  50% { transform: translateY(-.25em) scale(1.45); animation-timing-function: cubic-bezier(.5, 0, .8, .3); }
+  100% { transform: none; }
+}
+.bw-bomb > i > b { display: block; animation: bw-spin .5s linear var(--since, 0ms) backwards; }
+@keyframes bw-spin { from { transform: rotate(-320deg); } }
+.bw-bomb.drop { animation: none; }
+.bw-bomb.drop > i { animation: bw-drop .46s cubic-bezier(.5, 0, .9, .5) var(--since, 0ms) backwards; }
+.bw-bomb.drop > i > b { animation: none; }
+@keyframes bw-drop { from { transform: translateY(-1.5em) scale(1.4) rotate(-25deg); opacity: 0; } }
+.bw-wob { display: block; transform-origin: 45% 80%; animation: bm-wob 1.7s ease-in-out var(--t, 0ms) infinite; }
+.bw-bomb.h1 .bw-wob { animation-duration: .8s; --amp: 6deg; }
+.bw-bomb.h2 .bw-wob { animation-duration: .38s; --amp: 8deg; }
+.bw-bomb.h3 .bw-wob { animation: bm-panic .11s linear var(--t, 0ms) infinite; }
+/* napetost raste sa vrućinom: crveni rub ekrana pulsira, a na kraju se trese ceo sto (dugmad ostaju mirna) */
+.bw-on::before { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none; opacity: 0; background: radial-gradient(ellipse at center, transparent 30%, #ff2a2a8c 100%); }
+.bw-on.heat-1::before { opacity: .35; }
+.bw-on.heat-2::before { opacity: .7; animation: alarm .7s ease-in-out var(--t, 0ms) infinite; }
+.bw-on.heat-3::before { opacity: 1; animation: alarm .3s ease-in-out var(--t, 0ms) infinite; }
+.bw-on.heat-2 .bw-ring { animation: bb-shake .3s linear var(--t, 0ms) infinite; --sh: .7px; }
+.bw-on.heat-3 .bw-ring { animation: bb-shake .13s linear var(--t, 0ms) infinite; --sh: 1.6px; }
+/* „Dve bombe“: prva je pukla — blesak i „BUM!“ preko stola, pa nestane */
+.player .tap-zone.bomb-watch > .bw-flash { position: fixed; inset: 0; z-index: 7; pointer-events: none; background: #fff; opacity: 0; animation: bm-flash .8s ease-out var(--since, 0ms) both; }
+.bw-splash { position: absolute; left: 50%; top: var(--cy); z-index: 6; transform: translate(-50%, -50%) rotate(-1.5deg); pointer-events: none;
+  display: grid; justify-items: center; gap: 1px; box-sizing: border-box; width: max-content; max-width: 96%; padding: 6px 14px 9px;
+  background: #fff; color: #111118; border: 3px solid #111118; border-radius: 16px; box-shadow: 4px 4px 0 #111118; font-weight: 800; font-size: 14px; line-height: 1.2;
+  --fx0: var(--since, 0ms); animation: bw-splash 3s cubic-bezier(.2, 1.4, .4, 1) var(--since, 0ms) both; }
+.bw-splash b { font-size: 19px; font-weight: 900; }
+.bw-splash .bw-splash-art { font-size: 92px; line-height: 1; margin: -10px 0 -2px; }
+@keyframes bw-splash {
+  0% { opacity: 0; transform: translate(-50%, -50%) scale(.3) rotate(-12deg); }
+  7% { opacity: 1; transform: translate(-50%, -50%) scale(1.08) rotate(3deg); }
+  13%, 90% { opacity: 1; transform: translate(-50%, -50%) rotate(-1.5deg); }
+  100% { opacity: 0; transform: translate(-50%, -50%) scale(.8) rotate(-1.5deg); }
+}
+/* natpisi ispod stola i navijanje (šest dugmadi u jednom redu i na uskom telefonu) */
+.bw-on > .bw-cap { flex: none; margin: 0; max-width: 100%; font-size: 19px; line-height: 1.2; font-weight: 600; text-wrap: balance; }
+.bw-on > .bw-cap b { font-weight: 900; white-space: nowrap; }
+.bw-on > .bw-hint { flex: none; margin: 3px 0 0; font-size: 15px; line-height: 1.25; max-width: 100%; overflow: hidden; text-wrap: balance; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.bw-on > .react-bar { flex: none; margin-top: 10px; gap: 4px; }
+.bw-on .react-btn { width: 48px; height: 48px; font-size: 27px; }
+/* kraj runde za one koji su preživeli: „BUM!“, čađava lica, pa rezultat — sve iznad spiska „posle runde“ */
+.tap-zone.result.bw-boom > .huge { font-size: min(124px, calc(15 * var(--dvh1, 1dvh))); height: 1em; filter: none; margin-bottom: 4px; }
+.bw-boom > .bw-victims { margin: 0 0 6px; font-size: 19px; line-height: 1.3; max-width: 100%; }
+.bw-boom .soot-face { font-size: 1.5em; line-height: 1; vertical-align: -.12em; }
+.bw-boom > h2 { margin: 0; }
+.player .tap-zone.bw-boom::after { content: ""; position: fixed; inset: 0; pointer-events: none; opacity: 0; background: #fff; animation: bm-flash .8s ease-out var(--ft, 0ms) both; }
+@media (max-height: 700px) {
+  .bw-on > .bw-cap { font-size: 17px; }
+  .bw-on > .react-bar { margin-top: 6px; }
+  .bw-boom > .bw-victims { font-size: 17px; margin-bottom: 2px; }
+}
+/* baš mali telefon (npr. 320×568): cela scena je umanjena, a navijanje je bez natpisa — da sve stane bez preklapanja */
+@media (max-height: 600px), (max-width: 350px) {
+  .bw-scene { zoom: .85; --bw-rest: 325px; }
+  body.player .bw-on > .twist-badge { padding: 4px 12px; }
+  body.player .bw-on > .twist-badge b { font-size: 15px; }
+  body.player .bw-on > .twist-badge small { font-size: 12px; line-height: 1.2; }
+  .bw-on > .react-bar > .muted { display: none; }
+  .bw-on .react-bar > div { gap: 6px; }
+  .bw-on .react-btn { width: 40px; height: 40px; font-size: 23px; }
+}

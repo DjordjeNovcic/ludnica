@@ -279,6 +279,21 @@ function sidesNote(online, keeper) {
   return keeper ? L('strane kako ih vidi strelac', 'sides as the shooter sees them') : L('Strane kako ih ti vidiš, licem ka golu', 'Sides as you see them, facing the goal');
 }
 
+// --- online soba (bez TV-a): gol je na telefonu ---
+// Ista scena kao na TV-u (goalHtml). Veličinu (iz visine iznad spiska „posle runde“) i satove animacija
+// (--t: skok i šut ne kreću iznova pri svakom crtanju ekrana) daje CSS — „.pph“ u css/games-b2.css.
+const phoneGoal = (g, r, runup = false, extra = '') => `<div class="pph">${goalHtml(g, r, runup)}${extra}</div>`;
+// Moj (tajni) izbor, obeležen na golu dok se čeka šut: trećina gola, a kod „šest polja“ gornja ili donja polovina trećine.
+const phoneAim = (side) => (ARROW[side] ? `<i class="pph-aim ${COLUMN[side]} ${side[0] === 't' ? 'top' : side[0] === 'b' ? 'low' : ''}"></i>` : '');
+// Ko šutira, a ko brani (na TV-u „pen-duel“); moj lik je uokviren.
+function phoneDuel(g, players, id) {
+  const chip = (icon, p, me) => `<span class="${me ? 'me' : ''}">${icon} ${p?.avatar ?? ''} <b>${esc(p?.name ?? '?')}</b></span>`;
+  return `<p class="pph-duel">${chip('⚽', P(players, g.shooter), id === g.shooter)}<i>${L('protiv', 'vs')}</i>${chip('🧤', P(players, g.keeper), id === g.keeper)}</p>`;
+}
+// Dok se bira: isti gol stoji na vrhu ekrana, ali samo u prostoru koji ostane iznad naslova, sata i dugmadi
+// („.pph-box“ se skuplja; na sasvim malom telefonu se gol skloni) — dugmad i sat ne gube mesto.
+const phonePickTop = (g, players, id, side) => `<div class="pph-box">${phoneDuel(g, players, id)}${phoneGoal(g, null, false, phoneAim(side))}</div>`;
+
 export function renderPlayer(pc) {
   const g = pc.state.game;
   const { local, id } = pc;
@@ -302,7 +317,7 @@ export function renderPlayer(pc) {
       ? `<p class="pen-fans">📡 ${L('Navijači misle', 'Fans think')}: ${fans ? g.sides.map((s) => `${ARROW[s]} <b>${fans.counts[s] ?? 0}</b>`).join(' · ') : '…'}</p>` : '';
     if (g.picked?.[id] || local.kickKey === key) {
       return `
-        <section class="tap-zone intro">
+        <section class="tap-zone intro${online ? ' pph-zone pph-pick picked' : ''}">${online ? phonePickTop(g, players, id, local.kickKey === key ? local.side : null) : ''}
           <div class="huge">${ARROW[local.side] ?? '✅'}</div>
           <h2>${role === 'shoot' ? L('Šutiraš', 'Shooting') : role === 'keep' ? (g.twist === 'wide' ? L('Ostavljaš prazno', 'Leaving open') : L('Skačeš', 'Diving')) : L('Misliš', 'Your guess')}: ${sideLabel(local.side) ?? '…'}</h2>
           <p class="muted">${L('Čekamo ostale…', 'Waiting for the others…')}</p>
@@ -316,7 +331,7 @@ export function renderPlayer(pc) {
       : role !== 'shoot' && g.shots?.[g.shooter]?.length ? `<p class="small">${L('Dosad je šutirao/la', 'Shot so far')}: <b>${trail(g.shots[g.shooter])}</b></p>`
         : role === 'shoot' && g.dives?.[g.keeper]?.length ? `<p class="small">${L('Golman je dosad skakao', 'The keeper dived')}: <b>${trail(g.dives[g.keeper])}</b></p>` : '';
     return `
-      <section class="tap-zone pen-phone role-${role}" data-twist="${g.twist}">
+      <section class="tap-zone pen-phone role-${role}${online ? ' pph-zone pph-pick' : ''}" data-twist="${g.twist}">${online ? phonePickTop(g, players, id) : ''}
         <div class="round-label">${L(`Penal ${g.round}/${g.rounds}`, `Penalty ${g.round}/${g.rounds}`)}</div>
         ${twistBadge(tw)}
         <h2>${title}</h2>
@@ -334,6 +349,20 @@ export function renderPlayer(pc) {
     // Online soba: umesto „Gledaj tablu!“ — ko šutira i ko brani.
     const keeper = P(players, g.keeper);
     const duel = `⚽ ${shooter?.avatar ?? ''} ${esc(shooter?.name ?? '?')} ${L('protiv', 'vs')} 🧤 ${keeper?.avatar ?? ''} ${esc(keeper?.name ?? '?')}`;
+    if (online) {
+      // Gol sa golmanom koji cupka i loptom na tački; ispod — šta sam ja izabrao/la (ako jesam).
+      const mine = local.kickKey === key && ARROW[local.side] ? sideText(local.side) : '';
+      const tip = !mine ? '' : role === 'shoot' ? L(`Šutiraš: ${mine}`, `You shoot: ${mine}`)
+        : role === 'keep' ? (g.twist === 'wide' ? L(`Ostavljaš prazno: ${mine}`, `Leaving open: ${mine}`) : L(`Skačeš: ${mine}`, `You dive: ${mine}`))
+          : L(`Tvoj tip: ${mine}`, `Your guess: ${mine}`);
+      return `
+        <section class="tap-zone intro pph-zone pph-runup" data-twist="${g.twist}">
+          ${phoneDuel(g, players, id)}
+          ${phoneGoal(g, null, true, local.kickKey === key ? phoneAim(local.side) : '')}
+          <h2 class="pph-cue">${L('Zalet…', 'Run-up…')} <span class="pen-runner">${shooter?.avatar ?? '🏃'}</span></h2>
+          ${tip ? `<p class="muted pph-detail">${tip}</p>` : ''}
+        </section>`;
+    }
     return `<section class="tap-zone intro"><div class="huge pen-runner pk-ph">${role === 'keep' ? gloveArt() : ballArt()}</div><h2>${L('Zalet… 😬', 'Run-up… 😬')}</h2><p class="muted">${online ? duel : L('Gledaj tablu!', 'Watch the board!')}</p></section>`;
   }
   const r = g.result;
@@ -342,6 +371,21 @@ export function renderPlayer(pc) {
   if (role === 'shoot') line = r.goal ? L('GOOOL! Pogodio/la si! ⚽', 'GOAL! You scored! ⚽') : L('Odbranjeno! 😩', 'Saved! 😩');
   else if (role === 'keep') line = r.goal ? L('Primio/la si gol 😩', 'You let one in 😩') : L('ODBRANA! 🧤', 'SAVED! 🧤');
   else line = r.picks?.[id] ? (r.picks[id] === r.shot ? L('Pogodio/la si gde ide šut! 🎯', 'You called the shot! 🎯') : L('Promašio/la si stranu', 'Wrong side')) : L('Nisi izabrao/la', 'You didn’t pick');
+  if (online) {
+    // Isti gol kao u zaletu: golman skače, lopta leti, pa presuda preko trave — tek onda moj red i bodovi.
+    // (Presuda već piše „GOOOL!“ / „ODBRANA!“, pa je red strelca i golmana ovde bez ponavljanja.)
+    if (role === 'shoot' && r.goal) line = L('Pogodio/la si! ⚽', 'You scored! ⚽');
+    if (role === 'keep' && !r.goal) line = L('Odbranio/la si! 🧤', 'You saved it! 🧤');
+    const verdict = `<b class="pen-verdict ${r.goal ? 'goal' : 'save'}">${r.goal ? L('GOOOL! ⚽', 'GOAL! ⚽') : L('ODBRANA! 🧤', 'SAVED! 🧤')}</b>`;
+    return `
+      <section class="tap-zone result pph-zone pph-res" data-twist="${g.twist}">
+        ${phoneDuel(g, players, id)}
+        ${phoneGoal(g, r, false, verdict)}
+        <h2 class="pph-line">${line}</h2>
+        <p class="muted pph-detail">${L('Šut', 'Shot')} ${sideText(r.shot)} · ${g.twist === 'wide' ? L('prazno', 'open') : L('golman', 'keeper')} ${sideText(r.dive)}</p>
+        <p class="pts-big">+${pts}</p>
+      </section>`;
+  }
   return `
     <section class="tap-zone result">
       <div class="huge pk-ph ${r.goal ? 'goal' : 'save'}">${r.goal ? `<span class="pk-netbox"><span class="pk-spin">${ballArt()}</span></span>` : `${gloveArt()}<span class="pk-caught">${ballArt()}</span>`}</div>
