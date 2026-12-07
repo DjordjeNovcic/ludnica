@@ -8,6 +8,7 @@ import { GAME_ORDER, metaOf } from './games/index.js';
 import { L, LANGS, gamesWord, getLang, setLang } from './i18n.js';
 import { balloonArt } from './art.js';
 import { RECORDS, getStats, medalTotals } from './stats.js';
+import { countVisit } from './usage.js';
 import { bombArt } from './art/bomb.js';
 import { handArt } from './art/rps.js';
 
@@ -59,6 +60,7 @@ const order = params.get('order')?.split(',').filter(Boolean) ?? null;
 
 let homeShown = false; // logo „upada“ samo pri prvom otvaranju, ne pri svakoj promeni pogleda
 enableTapFx();
+countVisit();
 boot();
 
 async function boot() {

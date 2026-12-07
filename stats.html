@@ -1,0 +1,245 @@
+<!doctype html>
+<html lang="sr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#16112a">
+  <title>Brojke — Ludnica!</title>
+  <link rel="icon" type="image/png" href="icons/favicon-48.png">
+  <style>
+    :root { --bg: #16112a; --card: #221a3d; --line: #3a2f63; --ink: #f6f2ff; --soft: #c9c0e8; --muted: #a99fcb; --bar: #ffcf3f; --bar2: #8f7fd0; }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.5 ui-rounded, "SF Pro Rounded", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+    main { max-width: 900px; margin: 0 auto; padding: 28px 16px 64px; display: grid; gap: 22px; }
+    h1 { font-size: 32px; margin: 0; line-height: 1.1; }
+    h1 span { color: var(--bar); }
+    h2 { font-size: 19px; margin: 0 0 10px; color: var(--bar); }
+    p { margin: 0; color: var(--soft); }
+    .muted { color: var(--muted); font-size: 14px; }
+    .range { display: flex; gap: 8px; flex-wrap: wrap; }
+    .range button { font: inherit; font-weight: 700; color: var(--ink); background: var(--card); border: 2px solid var(--line); border-radius: 999px; padding: 6px 14px; cursor: pointer; }
+    .range button[aria-pressed="true"] { background: var(--bar); color: #16112a; border-color: var(--bar); }
+    .range button:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+    .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+    .tile { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; }
+    .tile b { display: block; font-size: 30px; line-height: 1.1; font-variant-numeric: tabular-nums; }
+    .tile span { color: var(--muted); font-size: 14px; }
+    section.card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 16px; min-width: 0; }
+    .days { position: relative; margin-top: 44px; display: flex; align-items: flex-end; gap: 2px; height: 160px; border-bottom: 1px solid var(--line); }
+    .days .col { flex: 1 1 0; min-width: 0; height: 100%; display: flex; align-items: flex-end; cursor: default; }
+    .days .col i { display: block; width: 100%; background: var(--bar); border-radius: 4px 4px 0 0; min-height: 0; }
+    .days .col:hover i, .days .col:focus i { background: #fff0a8; }
+    .days .col:focus { outline: none; }
+    .axis { display: flex; justify-content: space-between; color: var(--muted); font-size: 13px; margin-top: 6px; font-variant-numeric: tabular-nums; }
+    .tip { position: absolute; pointer-events: none; background: #0d0a1a; color: var(--ink); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; font-size: 14px; white-space: nowrap; transform: translate(-50%, calc(-100% - 6px)); top: 0; display: none; z-index: 2; }
+    .rows { display: grid; grid-template-columns: minmax(90px, 160px) 1fr auto; gap: 6px 10px; align-items: center; font-size: 15px; }
+    .row { display: contents; }
+    .row .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .row .track { height: 14px; background: transparent; }
+    .row .track i { display: block; height: 100%; background: var(--bar); border-radius: 0 4px 4px 0; }
+    .row .val { font-variant-numeric: tabular-nums; color: var(--soft); text-align: right; white-space: nowrap; }
+    .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 22px; }
+    details { color: var(--soft); }
+    summary { cursor: pointer; font-weight: 700; }
+    table { width: 100%; border-collapse: collapse; margin-top: 10px; font-variant-numeric: tabular-nums; font-size: 14px; }
+    th, td { text-align: right; padding: 4px 6px; border-bottom: 1px solid var(--line); }
+    th:first-child, td:first-child { text-align: left; }
+    .err { color: #ff9b9b; }
+    a { color: var(--bar); }
+  </style>
+</head>
+<body>
+<main>
+  <div>
+    <h1>Ludnica<span>!</span> u brojkama</h1>
+    <p class="muted">Samo igre sa sajta ludnica.app — iPhone aplikacija se ne broji. Bez imena i bez podataka o ljudima, samo zbirovi po danu.</p>
+  </div>
+
+  <div class="range" role="group" aria-label="Period">
+    <button type="button" data-days="1">Danas</button>
+    <button type="button" data-days="7" aria-pressed="true">7 dana</button>
+    <button type="button" data-days="30">30 dana</button>
+    <button type="button" data-days="365">Sve</button>
+  </div>
+
+  <p id="status" class="muted">Učitavam…</p>
+
+  <div class="tiles" id="tiles"></div>
+
+  <section class="card">
+    <h2>Žurke po danu</h2>
+    <div class="days" id="days"><div class="tip" id="tip"></div></div>
+    <div class="axis"><span id="from"></span><span id="to"></span></div>
+  </section>
+
+  <div class="grid2">
+    <section class="card"><h2>Kako se igra</h2><div class="rows" id="mode"></div></section>
+    <section class="card"><h2>Koliko ih je u društvu</h2><div class="rows" id="size"></div></section>
+  </div>
+
+  <section class="card">
+    <h2>Igre: koliko puta odigrane</h2>
+    <p class="muted" style="margin-bottom:10px">U zagradi: koliko puta je igra preskočena (⏭).</p>
+    <div class="rows" id="games"></div>
+  </section>
+
+  <section class="card">
+    <h2>Jezik</h2>
+    <div class="rows" id="lang"></div>
+  </section>
+
+  <details class="card" style="background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px">
+    <summary>Tabela po danima</summary>
+    <table id="table"></table>
+  </details>
+
+  <p class="muted">Glas (koliko je potrošeno za razgovor uživo) vidi se u Cloudflare-u: Realtime → TURN. Ovde piše samo u koliko žurki je neko uključio glas.</p>
+</main>
+
+<script type="module">
+  // ?emu = lokalni Firebase emulator (za probe)
+  const EMU = new URLSearchParams(location.search).has('emu');
+  const DB = EMU ? 'http://127.0.0.1:9000' : 'https://guzva-a515a-default-rtdb.europe-west1.firebasedatabase.app';
+  const NAMES = {
+    reflex: 'Refleks', bomb: 'Bomba', chicken: 'Kukavica', clock: 'Unutrašnji sat', duel: 'Dvoboj', statue: 'Statua', rope: 'Konopac', sabotage: 'Saboter',
+    words: 'Najduža reč', liar: 'Lažov', sheep: 'Crna ovca', draw: 'Nacrtaj!', closest: 'Najbliži', who: 'Ko bi pre?', imposter: 'Uljez', memory: 'Memorija',
+    stopper: 'Zaustavi u okviru', rps: 'Kamen, papir, makaze', mole: 'Krtica', straws: 'Šibice', penalty: 'Penali', chairs: 'Muzičke stolice', squirt: 'Vodeni pištolj',
+    fizz: 'Šampanjac', rodeo: 'Rodeo', fishing: 'Pecanje', potato: 'Vruć krompir',
+  };
+  const MODES = { phones: 'Samo telefoni', tv: 'TV + telefoni', solo: 'Sam protiv robota' };
+  const LANGS = { sr: 'Srpski', en: 'Engleski' };
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const num = (n) => Math.round(n).toLocaleString('sr-RS');
+  const dayLabel = (d) => { const [y, m, dd] = d.split('-'); return `${Number(dd)}. ${Number(m)}.`; };
+
+  let all = {};
+  let span = 7;
+  try { span = Number(localStorage.getItem('ludnica:statsSpan')) || 7; } catch { /* nema veze */ }
+
+  async function load() {
+    try {
+      const res = await fetch(`${DB}/usage/d.json?orderBy="$key"&limitToLast=400${EMU ? '&ns=demo-ludnica-default-rtdb' : ''}`, { cache: 'no-store' });
+      if (!res.ok) throw new Error(res.status);
+      all = (await res.json()) ?? {};
+      render();
+    } catch (e) {
+      $('status').innerHTML = `<span class="err">Ne mogu da učitam brojke (${esc(e.message)}). Proveri internet, ili da li su pravila baze objavljena.</span>`;
+    }
+  }
+
+  // Poslednjih `span` dana (UTC, isto kao brojač), i oni bez ijedne žurke.
+  function daysList() {
+    const out = [];
+    const end = new Date();
+    for (let i = span - 1; i >= 0; i--) {
+      const d = new Date(Date.UTC(end.getUTCFullYear(), end.getUTCMonth(), end.getUTCDate() - i)).toISOString().slice(0, 10);
+      out.push(d);
+    }
+    if (span === 365) {
+      const first = Object.keys(all).sort()[0];
+      if (first) return out.filter((d) => d >= first);
+    }
+    return out;
+  }
+
+  function sum(days) {
+    const t = { visits: 0, parties: 0, players: 0, done: 0, early: 0, more: 0, moredone: 0, voice: 0, mode: {}, size: {}, lang: {}, games: {} };
+    for (const d of days) {
+      const v = all[d];
+      if (!v) continue;
+      for (const k of ['visits', 'parties', 'players', 'done', 'early', 'more', 'moredone', 'voice']) t[k] += Number(v[k]) || 0;
+      for (const g of ['mode', 'size', 'lang']) for (const [k, n] of Object.entries(v[g] ?? {})) t[g][k] = (t[g][k] ?? 0) + (Number(n) || 0);
+      for (const [id, x] of Object.entries(v.games ?? {})) {
+        const s = (t.games[id] ??= { played: 0, skipped: 0 });
+        s.played += Number(x.played) || 0;
+        s.skipped += Number(x.skipped) || 0;
+      }
+    }
+    return t;
+  }
+
+  function rows(el, items, empty = 'Još nema podataka.') {
+    const max = Math.max(1, ...items.map((x) => x.value));
+    el.innerHTML = items.length ? items.map((x) => `
+      <div class="row"><span class="name" title="${esc(x.name)}">${esc(x.name)}</span>
+        <span class="track"><i style="width:${(x.value / max) * 100}%"></i></span>
+        <span class="val">${esc(x.text ?? num(x.value))}</span></div>`).join('') : `<p class="muted">${empty}</p>`;
+  }
+
+  function render() {
+    const days = daysList();
+    const t = sum(days);
+    const any = days.some((d) => all[d]);
+    const first = Object.keys(all).sort()[0];
+    $('status').textContent = first ? `Brojanje radi od ${dayLabel(first)} ${first.slice(0, 4)}. Dani su po svetskom vremenu (UTC), u Srbiji počinju u 1 posle ponoći.` : 'Još nema nijedne zabeležene igre — brojke se pojavljuju posle prve žurke na sajtu.';
+    const pct = (a, b) => (b ? `${Math.round((a / b) * 100)}%` : '—');
+    $('tiles').innerHTML = [
+      [num(t.visits), 'otvaranja sajta'],
+      [num(t.parties), 'žurki počelo'],
+      [num(t.players), 'igrača ukupno (zbir po žurkama)'],
+      [t.parties ? (t.players / t.parties).toFixed(1).replace('.', ',') : '—', 'prosečno ljudi po žurci'],
+      [pct(t.done, t.parties), 'žurki odigrano do kraja'],
+      [num(t.more), 'puta „Još jedna runda“'],
+      [num(Object.values(t.games).reduce((s, g) => s + g.played, 0)), 'odigranih igara'],
+      [num(t.voice), 'žurki sa glasom uživo'],
+    ].map(([b, s]) => `<div class="tile"><b>${b}</b><span>${s}</span></div>`).join('');
+
+    // Žurke po danu
+    const box = $('days');
+    const tip = $('tip');
+    const max = Math.max(1, ...days.map((d) => all[d]?.parties ?? 0));
+    box.querySelectorAll('.col').forEach((c) => c.remove());
+    for (const d of days) {
+      const v = all[d] ?? {};
+      const n = Number(v.parties) || 0;
+      const col = document.createElement('div');
+      col.className = 'col';
+      col.tabIndex = 0;
+      col.setAttribute('aria-label', `${dayLabel(d)}: ${n} žurki`);
+      col.innerHTML = `<i style="height:${(n / max) * 100}%"></i>`;
+      const show = () => {
+        tip.innerHTML = `<b>${dayLabel(d)}</b> · ${num(n)} žurki · ${num(Number(v.players) || 0)} igrača · ${num(Number(v.visits) || 0)} otvaranja`;
+        tip.style.display = 'block';
+        const x = col.offsetLeft + col.offsetWidth / 2;
+        tip.style.left = `${Math.min(Math.max(x, tip.offsetWidth / 2), box.offsetWidth - tip.offsetWidth / 2)}px`;
+      };
+      col.addEventListener('mouseenter', show);
+      col.addEventListener('focus', show);
+      col.addEventListener('mouseleave', () => { tip.style.display = 'none'; });
+      col.addEventListener('blur', () => { tip.style.display = 'none'; });
+      box.append(col);
+    }
+    $('from').textContent = days.length ? dayLabel(days[0]) : '';
+    $('to').textContent = days.length > 1 ? dayLabel(days.at(-1)) : '';
+
+    const sorted = (o, names) => Object.entries(o).map(([k, n]) => ({ name: names?.[k] ?? k, value: n })).sort((a, b) => b.value - a.value);
+    rows($('mode'), sorted(t.mode, MODES).map((x) => ({ ...x, text: `${num(x.value)} · ${pct(x.value, t.parties)}` })));
+    rows($('size'), Object.entries(t.size).map(([k, n]) => ({ k: Number(k.slice(1)), name: `${k.slice(1)} ${Number(k.slice(1)) === 1 ? 'igrač' : 'igrača'}`, value: n })).sort((a, b) => a.k - b.k));
+    rows($('lang'), sorted(t.lang, LANGS));
+    rows($('games'), Object.entries(t.games).map(([id, g]) => ({ name: NAMES[id] ?? id, value: g.played, skipped: g.skipped }))
+      .sort((a, b) => b.value - a.value || a.skipped - b.skipped)
+      .map((x) => ({ ...x, text: `${num(x.value)}${x.skipped ? ` (${num(x.skipped)} ⏭)` : ''}` })));
+
+    $('table').innerHTML = `<tr><th>Dan</th><th>Otvaranja</th><th>Žurke</th><th>Igrači</th><th>Do kraja</th><th>Igre</th></tr>` +
+      days.slice().reverse().filter((d) => all[d]).map((d) => {
+        const v = all[d];
+        const games = Object.values(v.games ?? {}).reduce((s, g) => s + (Number(g.played) || 0), 0);
+        return `<tr><td>${dayLabel(d)} ${d.slice(0, 4)}.</td><td>${num(v.visits || 0)}</td><td>${num(v.parties || 0)}</td><td>${num(v.players || 0)}</td><td>${num(v.done || 0)}</td><td>${num(games)}</td></tr>`;
+      }).join('') + (any ? '' : '<tr><td colspan="6">Još nema podataka za ovaj period.</td></tr>');
+  }
+
+  document.querySelectorAll('.range button').forEach((b) => {
+    b.setAttribute('aria-pressed', String(Number(b.dataset.days) === span));
+    b.addEventListener('click', () => {
+      span = Number(b.dataset.days);
+      try { localStorage.setItem('ludnica:statsSpan', String(span)); } catch { /* nema veze */ }
+      document.querySelectorAll('.range button').forEach((o) => o.setAttribute('aria-pressed', String(o === b)));
+      render();
+    });
+  });
+  load();
+</script>
+</body>
+</html>

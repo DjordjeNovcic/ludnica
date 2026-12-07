@@ -60,6 +60,35 @@
         },
         "$other": { ".validate": false }
       }
+    },
+    "usage": {
+      ".read": true,
+      "d": {
+        "$day": {
+          ".validate": "$day.matches(/^20[2-3][0-9]-[01][0-9]-[0-3][0-9]$/)",
+          "visits": { ".write": "newData.exists()", ".validate": "newData.isNumber() && newData.val() > (data.exists() ? data.val() : 0) && newData.val() <= (data.exists() ? data.val() : 0) + 50" },
+          "parties": { ".write": "newData.exists()", ".validate": "newData.isNumber() && newData.val() > (data.exists() ? data.val() : 0) && newData.val() <= (data.exists() ? data.val() : 0) + 50" },
+          "players": { ".write": "newData.exists()", ".validate": "newData.isNumber() && newData.val() > (data.exists() ? data.val() : 0) && newData.val() <= (data.exists() ? data.val() : 0) + 50" },
+          "done": { ".write": "newData.exists()", ".validate": "newData.isNumber() && newData.val() > (data.exists() ? data.val() : 0) && newData.val() <= (data.exists() ? data.val() : 0) + 50" },
+          "moredone": { ".write": "newData.exists()", ".validate": "newData.isNumber() && newData.val() > (data.exists() ? data.val() : 0) && newData.val() <= (data.exists() ? data.val() : 0) + 50" },
+          "early": { ".write": "newData.exists()", ".validate": "newData.isNumber() && newData.val() > (data.exists() ? data.val() : 0) && newData.val() <= (data.exists() ? data.val() : 0) + 50" },
+          "more": { ".write": "newData.exists()", ".validate": "newData.isNumber() && newData.val() > (data.exists() ? data.val() : 0) && newData.val() <= (data.exists() ? data.val() : 0) + 50" },
+          "voice": { ".write": "newData.exists()", ".validate": "newData.isNumber() && newData.val() > (data.exists() ? data.val() : 0) && newData.val() <= (data.exists() ? data.val() : 0) + 50" },
+          "size": { "$k": { ".write": "newData.exists()", ".validate": "$k.matches(/^p[0-9]{1,2}$/) && newData.isNumber() && newData.val() > (data.exists() ? data.val() : 0) && newData.val() <= (data.exists() ? data.val() : 0) + 50" } },
+          "mode": { "$k": { ".write": "newData.exists()", ".validate": "$k.matches(/^(tv|phones|solo)$/) && newData.isNumber() && newData.val() > (data.exists() ? data.val() : 0) && newData.val() <= (data.exists() ? data.val() : 0) + 50" } },
+          "lang": { "$k": { ".write": "newData.exists()", ".validate": "$k.matches(/^[a-z]{2}$/) && newData.isNumber() && newData.val() > (data.exists() ? data.val() : 0) && newData.val() <= (data.exists() ? data.val() : 0) + 50" } },
+          "games": {
+            "$g": {
+              ".validate": "$g.matches(/^[a-z0-9]{1,24}$/)",
+              "played": { ".write": "newData.exists()", ".validate": "newData.isNumber() && newData.val() > (data.exists() ? data.val() : 0) && newData.val() <= (data.exists() ? data.val() : 0) + 50" },
+              "skipped": { ".write": "newData.exists()", ".validate": "newData.isNumber() && newData.val() > (data.exists() ? data.val() : 0) && newData.val() <= (data.exists() ? data.val() : 0) + 50" },
+              "$other": { ".validate": false }
+            }
+          },
+          "$other": { ".validate": false }
+        }
+      },
+      "$other": { ".validate": false }
     }
   }
 }
