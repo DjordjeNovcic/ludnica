@@ -21,7 +21,7 @@ const ESBUILD = 'esbuild@0.28.2';
 fs.rmSync(out, { recursive: true, force: true });
 fs.mkdirSync(out, { recursive: true });
 // Izvorni fajlovi ostaju na sajtu: stranica otvorena pre objave (stari kod) može još da ih traži.
-for (const f of ['index.html', 'privacy.html', 'manifest.webmanifest', 'sw.js', 'icons', 'css', 'js', 'vendor', '.well-known']) {
+for (const f of ['index.html', 'privacy.html', 'stats.html', 'manifest.webmanifest', 'sw.js', 'icons', 'css', 'js', 'vendor', '.well-known']) {
   fs.cpSync(path.join(root, f), path.join(out, f), { recursive: true });
 }
 

@@ -8,6 +8,7 @@ import { burstOf, count321 } from './games/common.js';
 import { crownArt, fireworks } from './art.js';
 import { isRunning, musicMuted, play, setMusicMuted, startMusic, stopMusic, unlock } from './sound.js';
 import { SPIN_MS, animateWheel, defaultPenalties, makeSpin, renderWheelHost } from './wheel.js';
+import { add as countUsage } from './usage.js';
 
 const MAX_PLAYERS = 10;
 const MIN_PLAYERS = 2;
@@ -219,8 +220,20 @@ export function startHost(app, { speed = 1, online = false, only = false, autore
     const order = fixedOrder ?? (only ? [state.selected[0]] : mixOrder(state.selected));
     state.party = { id: Math.random().toString(36).slice(2, 10), queue: order, index: 0, done: false, pos: 0, played: 0 };
     state.players.forEach((p) => { p.total = 0; p.gain = 0; });
+    // 📊 Anonimni brojač (samo sajt): žurka, broj igrača, način igre, jezik.
+    const people = ctx.activePlayers().filter((p) => !p.bot).length;
+    countUsage({ parties: 1, players: people, [`size/p${Math.min(people, MAX_PLAYERS)}`]: 1, [`mode/${solo ? 'solo' : online ? 'phones' : 'tv'}`]: 1, [`lang/${getLang()}`]: 1 });
     unlockAudio();
     startGame();
+  }
+
+  // 📊 Kraj žurke (jednom po rundi).
+  function countPartyEnd() {
+    const party = state.party;
+    const round = party.round ?? 1;
+    if (party.counted === round) return;
+    party.counted = round;
+    countUsage(round > 1 ? { moredone: 1 } : { done: 1 });
   }
 
   function startGame() {
@@ -243,6 +256,8 @@ export function startHost(app, { speed = 1, online = false, only = false, autore
     skipped = false;
     endAsk = false;
     party.finale = isFinale();
+    // 📊 Žurka u kojoj se neko čuje glasom (broji se jednom po žurci).
+    if (!party.voiced && ctx.activePlayers().some((p) => state.voice[p.id])) { party.voiced = true; countUsage({ voice: 1 }); }
     sound('intro');
     GAMES[state.gameId].start(ctx);
   }
@@ -277,6 +292,7 @@ export function startHost(app, { speed = 1, online = false, only = false, autore
     state.phase = 'final';
     const party = state.party;
     if (!skipped) party.played = (party.played ?? 0) + 1; // preskočena igra se ne broji kao odigrana
+    countUsage({ [`games/${state.gameId}/${skipped ? 'skipped' : 'played'}`]: 1 });
     const more = party.queue.slice(party.index + 1).some((gid) => ctx.activePlayers().length >= minFor(gid));
     if (more) {
       party.next = party.queue.slice(party.index + 1).find((gid) => ctx.activePlayers().length >= minFor(gid));
@@ -284,6 +300,7 @@ export function startHost(app, { speed = 1, online = false, only = false, autore
     } else {
       party.done = true;
       party.next = null;
+      countPartyEnd();
     }
     // Kraj žurke: doboš dok se postolje diže, pa fanfare i aplauz.
     if (party.done) { sound('drum'); timers.push(setTimeout(() => sound('win'), 1050)); } else sound('end');
@@ -353,6 +370,7 @@ export function startHost(app, { speed = 1, online = false, only = false, autore
     state.phase = 'final';
     state.party.done = true;
     state.party.next = null;
+    countPartyEnd();
     broadcast();
   }
 
@@ -364,6 +382,7 @@ export function startHost(app, { speed = 1, online = false, only = false, autore
     state.gate = null;
     gateQueue = [];
     if (state.phase === 'game') state.players.forEach((p) => { p.gain = 0; });
+    countUsage({ early: 1 });
     // Nijedna igra nije odigrana do kraja — nema šta da se proglašava, nazad u sobu.
     if (!party.played) { party.done = true; return toLobby(); }
     sound('drum');
@@ -385,6 +404,7 @@ export function startHost(app, { speed = 1, online = false, only = false, autore
     party.done = false;
     party.next = null;
     party.round = (party.round ?? 1) + 1;
+    countUsage({ more: 1 });
     state.wheel = null;
     unlockAudio();
     startGame();

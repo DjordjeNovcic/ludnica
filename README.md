@@ -288,6 +288,16 @@ Baza se ne puni: kad uređaj napravi novu sobu, briše svoju prethodnu, a usput 
   - **Posle svake promene `database.rules.json` pravila treba ponovo nalepiti u konzolu (Rules → Publish)** — odmah posle objave sajta.
 - Proba: `LUDNICA_NET=emu node tests/security.cjs` (pokušava da vara i očekuje da baza i glavni ekran odbiju).
 
+## 📊 Koliko se igra (brojke)
+
+Stranica **[ludnica.app/stats.html](https://ludnica.app/stats.html)** (nije nigde povezana, pretraživači je ne prikazuju): otvaranja sajta, žurke po danu, koliko ljudi u društvu, TV / samo telefoni / sam, koje igre se najviše igraju i preskaču, jezik, žurke sa glasom.
+
+- Broji **samo sajt ludnica.app** — iPhone aplikacija ne šalje ništa (zato se u App Store-u ništa ne menja), a ni probe na računaru (`localhost`, `?local`, `?emu`).
+- `js/usage.js`: posle svake žurke / igre šalje samo +1 na zbirove za taj dan (`usage/d/<dan>` u bazi, REST `PATCH` sa `increment`), bez imena i bez ičega o uređaju.
+- Pravila baze: `usage` svi čitaju, a upis sme samo da poveća broj (najviše +50 odjednom) — ne može da se briše ni smanjuje. **Posle objave nalepiti nova pravila u konzolu (Rules → Publish)**, inače brojač ne može da upiše.
+- Glas: koliko je potrošeno za razgovor uživo vidi se u Cloudflare-u (**Realtime → TURN**, besplatno je prvih 1000 GB mesečno).
+- Proba: `node tests/usage.cjs` (sa `?usagelog` ništa ne ide na server); stranica sa probnim brojkama iz emulatora: `stats.html?emu`.
+
 ## Objavljivanje (GitHub Pages)
 
 Workflow [`.github/workflows/pages.yml`](.github/workflows/pages.yml) objavljuje sajt pri svakom push-u na `main`.
@@ -356,6 +366,7 @@ index.html          jedna stranica, sama prepozna da li je glavni ekran ili tele
 js/main.js          početna stranica i usmeravanje (?host / ?online / ?room=ABCD), nastavak sačuvane sobe
 js/share.js         📸 slika rezultata žurke za deljenje
 js/stats.js         🏅 medalje i lični rekordi (samo na telefonu)
+js/usage.js         📊 anonimni brojač igranja (samo sajt ludnica.app)
 js/sound.js         zvučni efekti i muzika
 js/voice.js         🎙️ glas u online sobi (WebRTC)
 js/voice-relay.js   📡 glas preko servera kad direktna veza ne uspe
